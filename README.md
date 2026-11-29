@@ -106,10 +106,11 @@ options, everything has a default and anything omitted keeps it.
         .keyboard = .{ .layout = "se", .options = "compose:menu" },
     },
 
+    .modifier = .super, // what .mod means in bindings: .super, .alt, .ctrl, ...
     .bindings = .{
-        .{ .mods = .{.super}, .keys = .{"Return"}, .action = .{ .spawn = .{"foot"} } },
-        .{ .mods = .{.super}, .keys = .{"q"}, .action = .close },
-        .{ .mods = .{.super}, .keys = .{ "h", "Left" }, .action = .{ .focus_direction = .left } },
+        .{ .mods = .{.mod}, .keys = .{"Return"}, .action = .{ .spawn = .{"foot"} } },
+        .{ .mods = .{.mod}, .keys = .{"q"}, .action = .close },
+        .{ .mods = .{.mod}, .keys = .{ "h", "Left" }, .action = .{ .focus_direction = .left } },
     },
 
     .window_rules = .{

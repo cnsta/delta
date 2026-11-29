@@ -98,82 +98,88 @@
     // Runs when a reload fails, with the diagnostic as its last argument.
     .on_error = .{ "notify-send", "delta: config error" },
 
+    // The key `.mod` stands for in the bindings below (and in the built-in
+    // ones): .super, .alt, .ctrl, .mod3 or .mod5. Right Alt counts as .alt
+    // unless the layout makes it AltGr (then .mod5). Spelling .super/.alt in
+    // a binding still means that exact key.
+    .modifier = .super,
+
     // Omit this field entirely to keep the built-in bindings. An empty list
     // means you want none.
     .bindings = .{
-        .{ .mods = .{.super}, .keys = .{"space"}, .action = .{ .spawn = .{"fuzzel"} } },
-        .{ .mods = .{.super}, .keys = .{"t"}, .action = .{ .spawn = .{"ghostty"} } },
-        .{ .mods = .{.super}, .keys = .{"w"}, .action = .{ .spawn = .{"zen"} } },
+        .{ .mods = .{.mod}, .keys = .{"space"}, .action = .{ .spawn = .{"fuzzel"} } },
+        .{ .mods = .{.mod}, .keys = .{"t"}, .action = .{ .spawn = .{"ghostty"} } },
+        .{ .mods = .{.mod}, .keys = .{"w"}, .action = .{ .spawn = .{"zen"} } },
 
-        .{ .mods = .{.super}, .keys = .{"q"}, .action = .close },
-        .{ .mods = .{.super}, .keys = .{"f"}, .action = .toggle_fullscreen },
-        .{ .mods = .{ .super, .shift }, .keys = .{"f"}, .action = .toggle_float },
+        .{ .mods = .{.mod}, .keys = .{"q"}, .action = .close },
+        .{ .mods = .{.mod}, .keys = .{"f"}, .action = .toggle_fullscreen },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"f"}, .action = .toggle_float },
         // The scratchpad is one global workspace drawn over the focused output:
         // super+Tab slides that output's windows away and the scratchpad's in
         // (an empty scratchpad shows the desktop). send_to_scratchpad on a
         // scratchpad window sends it back to the workspace it came from.
         // show_desktop is a deprecated alias of scratchpad.
-        .{ .mods = .{.super}, .keys = .{"Tab"}, .action = .scratchpad },
-        .{ .mods = .{ .super, .shift }, .keys = .{"s"}, .action = .send_to_scratchpad },
+        .{ .mods = .{.mod}, .keys = .{"Tab"}, .action = .scratchpad },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"s"}, .action = .send_to_scratchpad },
 
         // A dropdown: the first argument is an app_id glob, the rest the
         // command that starts it. Pressing it slides the app in over the
         // current workspace (floating, sized by its rule below), again hides
         // it; not running = spawn. Ghostty sets its app_id with --class, which
         // needs a dot: .{ "*.dropdown", "ghostty", "--class=dev.cnst.dropdown" }.
-        .{ .mods = .{.super}, .keys = .{"d"}, .action = .{ .toggle_app = .{ "dropdown", "foot", "--app-id", "dropdown" } } },
+        .{ .mods = .{.mod}, .keys = .{"d"}, .action = .{ .toggle_app = .{ "dropdown", "foot", "--app-id", "dropdown" } } },
         // Sticky: the (floating) window follows its output's workspace.
-        .{ .mods = .{ .super, .shift }, .keys = .{"p"}, .action = .toggle_sticky },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"p"}, .action = .toggle_sticky },
 
         // Directional focus prefers the window you last focused that way, so
         // right-then-left returns where you were.
-        .{ .mods = .{.super}, .keys = .{ "h", "Left" }, .action = .{ .focus_direction = .left } },
-        .{ .mods = .{.super}, .keys = .{ "j", "Down" }, .action = .{ .focus_direction = .down } },
-        .{ .mods = .{.super}, .keys = .{ "k", "Up" }, .action = .{ .focus_direction = .up } },
-        .{ .mods = .{.super}, .keys = .{ "l", "Right" }, .action = .{ .focus_direction = .right } },
+        .{ .mods = .{.mod}, .keys = .{ "h", "Left" }, .action = .{ .focus_direction = .left } },
+        .{ .mods = .{.mod}, .keys = .{ "j", "Down" }, .action = .{ .focus_direction = .down } },
+        .{ .mods = .{.mod}, .keys = .{ "k", "Up" }, .action = .{ .focus_direction = .up } },
+        .{ .mods = .{.mod}, .keys = .{ "l", "Right" }, .action = .{ .focus_direction = .right } },
 
         // The following four binds only make sense on layouts where plus and minus aren't shifted keys.
-        .{ .mods = .{.super}, .keys = .{ "plus", "KP_Add" }, .action = .{ .resize = .grow_width } },
-        .{ .mods = .{.super}, .keys = .{ "minus", "KP_Subtract" }, .action = .{ .resize = .shrink_width } },
+        .{ .mods = .{.mod}, .keys = .{ "plus", "KP_Add" }, .action = .{ .resize = .grow_width } },
+        .{ .mods = .{.mod}, .keys = .{ "minus", "KP_Subtract" }, .action = .{ .resize = .shrink_width } },
 
-        .{ .mods = .{ .super, .shift }, .keys = .{ "plus", "KP_Add" }, .action = .{ .resize = .grow_height } },
-        .{ .mods = .{ .super, .shift }, .keys = .{ "minus", "KP_Subtract" }, .action = .{ .resize = .shrink_height } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "plus", "KP_Add" }, .action = .{ .resize = .grow_height } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "minus", "KP_Subtract" }, .action = .{ .resize = .shrink_height } },
 
         // The most recently focused other window, switching workspace to it.
-        .{ .mods = .{.super}, .keys = .{"grave"}, .action = .focus_last },
+        .{ .mods = .{.mod}, .keys = .{"grave"}, .action = .focus_last },
         // Also .next/.prev (any workspace) and .focus_workspace_previous.
-        .{ .mods = .{.super}, .keys = .{"bracketright"}, .action = .{ .cycle_workspace = .next_occupied } },
-        .{ .mods = .{.super}, .keys = .{"bracketleft"}, .action = .{ .cycle_workspace = .prev_occupied } },
+        .{ .mods = .{.mod}, .keys = .{"bracketright"}, .action = .{ .cycle_workspace = .next_occupied } },
+        .{ .mods = .{.mod}, .keys = .{"bracketleft"}, .action = .{ .cycle_workspace = .prev_occupied } },
 
-        .{ .mods = .{.super}, .keys = .{"1"}, .action = .{ .focus_workspace = 1 } },
-        .{ .mods = .{.super}, .keys = .{"2"}, .action = .{ .focus_workspace = 2 } },
-        .{ .mods = .{.super}, .keys = .{"3"}, .action = .{ .focus_workspace = 3 } },
-        .{ .mods = .{.super}, .keys = .{"4"}, .action = .{ .focus_workspace = 4 } },
-        .{ .mods = .{.super}, .keys = .{"5"}, .action = .{ .focus_workspace = 5 } },
-        .{ .mods = .{.super}, .keys = .{"6"}, .action = .{ .focus_workspace = 6 } },
-        .{ .mods = .{.super}, .keys = .{"7"}, .action = .{ .focus_workspace = 7 } },
-        .{ .mods = .{.super}, .keys = .{"8"}, .action = .{ .focus_workspace = 8 } },
-        .{ .mods = .{.super}, .keys = .{"9"}, .action = .{ .focus_workspace = 9 } },
+        .{ .mods = .{.mod}, .keys = .{"1"}, .action = .{ .focus_workspace = 1 } },
+        .{ .mods = .{.mod}, .keys = .{"2"}, .action = .{ .focus_workspace = 2 } },
+        .{ .mods = .{.mod}, .keys = .{"3"}, .action = .{ .focus_workspace = 3 } },
+        .{ .mods = .{.mod}, .keys = .{"4"}, .action = .{ .focus_workspace = 4 } },
+        .{ .mods = .{.mod}, .keys = .{"5"}, .action = .{ .focus_workspace = 5 } },
+        .{ .mods = .{.mod}, .keys = .{"6"}, .action = .{ .focus_workspace = 6 } },
+        .{ .mods = .{.mod}, .keys = .{"7"}, .action = .{ .focus_workspace = 7 } },
+        .{ .mods = .{.mod}, .keys = .{"8"}, .action = .{ .focus_workspace = 8 } },
+        .{ .mods = .{.mod}, .keys = .{"9"}, .action = .{ .focus_workspace = 9 } },
 
-        .{ .mods = .{ .super, .shift }, .keys = .{"1"}, .action = .{ .send_to_workspace = 1 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"2"}, .action = .{ .send_to_workspace = 2 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"3"}, .action = .{ .send_to_workspace = 3 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"4"}, .action = .{ .send_to_workspace = 4 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"5"}, .action = .{ .send_to_workspace = 5 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"6"}, .action = .{ .send_to_workspace = 6 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"7"}, .action = .{ .send_to_workspace = 7 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"8"}, .action = .{ .send_to_workspace = 8 } },
-        .{ .mods = .{ .super, .shift }, .keys = .{"9"}, .action = .{ .send_to_workspace = 9 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"1"}, .action = .{ .send_to_workspace = 1 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"2"}, .action = .{ .send_to_workspace = 2 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"3"}, .action = .{ .send_to_workspace = 3 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"4"}, .action = .{ .send_to_workspace = 4 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"5"}, .action = .{ .send_to_workspace = 5 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"6"}, .action = .{ .send_to_workspace = 6 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"7"}, .action = .{ .send_to_workspace = 7 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"8"}, .action = .{ .send_to_workspace = 8 } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"9"}, .action = .{ .send_to_workspace = 9 } },
 
-        .{ .mods = .{ .super, .shift }, .keys = .{"Delete"}, .action = .exit },
+        .{ .mods = .{ .mod, .shift }, .keys = .{"Delete"}, .action = .exit },
     },
 
     // Dragging a tile shows where it lands on the tile under the pointer:
     // near an edge it splits that tile on that side, in the middle the two
     // swap.
     .pointer_bindings = .{
-        .{ .mods = .{.super}, .button = .left, .action = .pointer_move },
-        .{ .mods = .{.super}, .button = .right, .action = .pointer_resize },
+        .{ .mods = .{.mod}, .button = .left, .action = .pointer_move },
+        .{ .mods = .{.mod}, .button = .right, .action = .pointer_resize },
     },
 
     // Every matching rule applies, later ones winning per field. .matches:
@@ -196,7 +202,7 @@
         .{ .matches = .{.{ .title = "Picture-in-Picture" }}, .float = true, .sticky = true, .size = .{ .width = 480, .height = 270 }, .position = .{ .x = 1, .y = 1 } },
         // Also: .border = false (no border, no inset), .scratchpad = true
         // (open in the scratchpad), .fullscreen, .focused, .warp.
-        // Dialogs (parent or fixed size) float by default. Tile one app's:
+        // Dialogs (parent or fixed size) float by default; tile one app's:
         .{ .matches = .{.{ .app_id = "steam", .dialog = true }}, .float = false },
     },
 }

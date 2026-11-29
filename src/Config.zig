@@ -13,8 +13,10 @@ const Config = @This();
 
 const log = std.log.scoped(.default);
 
+accent_color: u24 = 0x4c7a5d,
 gaps: Gaps = .{},
 border: Border = .{},
+drop_preview: DropPreview = .{},
 input: Input = .{},
 layout: Layout = .{},
 animation: Animation = .{},
@@ -34,11 +36,24 @@ pub const Gaps = struct {
 pub const Border = struct {
     width: i32 = 2,
     style: Style = .all,
-    focused: u24 = 0x4c7a5d,
+    /// null = `accent_color`.
+    focused: ?u24 = null,
     inactive: u24 = 0x504945,
 
     pub const Style = enum { all, between };
 };
+
+pub const DropPreview = struct {
+    color: ?u24 = null,
+};
+
+pub fn focusedBorder(config: *const Config) u24 {
+    return config.border.focused orelse config.accent_color;
+}
+
+pub fn dropPreviewColor(config: *const Config) u24 {
+    return config.drop_preview.color orelse config.accent_color;
+}
 
 pub const Input = struct {
     repeat_delay: u32 = 400,
@@ -911,6 +926,39 @@ test "bindings parse and resolve their keysyms" {
     try std.testing.expectEqual(xkb.Keysym.q, keysym(bindings[1].keys[0]).?);
     try std.testing.expectEqual(xkb.Keysym.F1, keysym(bindings[2].keys[0]).?);
     try std.testing.expectEqual(@as(usize, 0), bindings[2].mods.len);
+}
+
+test "accent_color colours the border and drop preview unless they override it" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+    defer if (report) |r| gpa.free(r);
+
+    const defaults: Config = .{};
+    try std.testing.expectEqual(@as(u24, 0x4c7a5d), defaults.focusedBorder());
+    try std.testing.expectEqual(@as(u24, 0x4c7a5d), defaults.dropPreviewColor());
+
+    {
+        var loaded = (try parse(gpa, ".{ .accent_color = 0x123456 }", &report)).?;
+        defer loaded.deinit();
+        try std.testing.expectEqual(@as(u24, 0x123456), loaded.config.focusedBorder());
+        try std.testing.expectEqual(@as(u24, 0x123456), loaded.config.dropPreviewColor());
+    }
+    {
+        var loaded = (try parse(gpa,
+            \\.{ .accent_color = 0x123456, .border = .{ .focused = 0xabcdef } }
+        , &report)).?;
+        defer loaded.deinit();
+        try std.testing.expectEqual(@as(u24, 0xabcdef), loaded.config.focusedBorder());
+        try std.testing.expectEqual(@as(u24, 0x123456), loaded.config.dropPreviewColor());
+    }
+    {
+        var loaded = (try parse(gpa,
+            \\.{ .accent_color = 0x123456, .drop_preview = .{ .color = 0xfedcba } }
+        , &report)).?;
+        defer loaded.deinit();
+        try std.testing.expectEqual(@as(u24, 0x123456), loaded.config.focusedBorder());
+        try std.testing.expectEqual(@as(u24, 0xfedcba), loaded.config.dropPreviewColor());
+    }
 }
 
 test ".mod stands for the configured modifier" {
