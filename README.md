@@ -98,6 +98,7 @@ options, everything has a default and anything omitted keeps it.
 ```zig
 .{
     .gaps = .{ .between = 8, .edge = 8, .bar = 0 }, // .bar: next to a bar, default .edge
+    .accent_color = 0x4c7a5d, // focused border + drop preview; .border.focused / .drop_preview.color override
     .border = .{ .width = 2, .style = .between }, // borders only between tiles and the bar
 
     .input = .{

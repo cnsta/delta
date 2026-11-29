@@ -7,15 +7,22 @@
     // .edge. 0 suits a transparent bar.
     .gaps = .{ .between = 4, .edge = 4, .bar = 4 },
 
+    // The shared highlight colour: focused borders and the drag-to-tile
+    // preview. Each can override it (.border.focused, .drop_preview.color).
+    .accent_color = 0x4c7a5d,
+
     .border = .{
         .width = 4,
         // .all (default) borders every edge. .between borders only tile edges
         // that face another tile or a bar, and drops the gap on the rest, so
         // a lone tile fills the screen. Floats keep every edge.
         .style = .all,
-        .focused = 0x4c7a5d,
+        // .focused = 0x83a598, // default: .accent_color
         .inactive = 0x504945,
     },
+
+    // Where a dragged tile will land (fades in and out with .animation).
+    // .drop_preview = .{ .color = 0x83a598 }, // default: .accent_color
 
     .input = .{
         // Key repeat for every keyboard and for repeating bindings: delay in
