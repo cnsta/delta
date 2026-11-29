@@ -264,24 +264,78 @@ pub fn swap(layout: *Eddy, a: *Window, b: *Window) void {
     b.branch = pa;
 }
 
-pub fn dropOnto(
-    layout: *Eddy,
-    window: *Window,
-    target: *Window,
-    tile: geom.Rect,
-    point: geom.Point,
-) void {
+/// Edge zone: split `target` and put `window` on that side. Middle (`zone`
+/// null): swap. No-op when it would rebuild the current layout.
+pub fn dropOnto(layout: *Eddy, window: *Window, target: *Window, zone: ?Zone) void {
     if (window == target) return;
-    if (tile.width == 0 or tile.height == 0) return;
     if (!layout.contains(window) or !layout.contains(target)) return;
 
-    const zone = dropZone(tile, point) orelse {
+    const z = zone orelse {
         layout.swap(window, target);
         return;
     };
+    if (dropUnchanged(window, target, z)) return;
 
     layout.remove(window);
-    layout.splitOnto(window, target, zone.split, zone.before).pinned = true;
+    layout.splitOnto(window, target, z.split, z.before).pinned = true;
+}
+
+/// Where `dropOnto(window, target, zone)` would put `window`, in layout
+/// coordinates, or null if the drop changes nothing. Pure: it mirrors
+/// `remove` (sibling takes the parent's rect, `orient` re-derives unpinned
+/// splits) and `splitOnto` (ratio 0.5) without touching the tree.
+pub fn dropLanding(layout: *const Eddy, window: *Window, target: *Window, zone: ?Zone) ?geom.Rect {
+    if (window == target) return null;
+    if (!layout.contains(window) or !layout.contains(target)) return null;
+
+    const z = zone orelse return layout.leafRect(target);
+    if (dropUnchanged(window, target, z)) return null;
+
+    // The target's ancestors, root first.
+    var path: [64]*Branch = undefined;
+    var depth: usize = 0;
+    var up = target.branch;
+    while (up) |b| : (up = b.parent) {
+        if (depth == path.len) return null;
+        path[depth] = b;
+        depth += 1;
+    }
+
+    var rect = layout.area;
+    var node: Node = .{ .window = target };
+    var frozen = false; // `orientNode` stops at a zero-size rect
+    var i = depth;
+    while (i > 0) {
+        i -= 1;
+        const b = path[i];
+        const child: Node = if (i == 0) .{ .window = target } else .{ .branch = path[i - 1] };
+        node = child;
+
+        // The branch holding `window` disappears: its other child takes it all.
+        if (isWindow(b.children[0], window) or isWindow(b.children[1], window)) continue;
+
+        if (rect.width == 0 or rect.height == 0) frozen = true;
+        const split = if (b.pinned or frozen) b.split else splitFor(rect);
+        rect = subdivide(rect, split, b.ratio)[indexOf(b, child)];
+    }
+    std.debug.assert(eql(node, .{ .window = target }));
+
+    return subdivide(rect, z.split, 0.5)[if (z.before) 0 else 1];
+}
+
+/// `window` already sits on that side of its sibling `target`.
+fn dropUnchanged(window: *Window, target: *Window, zone: Zone) bool {
+    const parent = window.branch orelse return false;
+    if (target.branch != parent) return false;
+    return zone.split == parent.split and
+        zone.before == (indexOf(parent, .{ .window = window }) == 0);
+}
+
+fn isWindow(node: Node, window: *Window) bool {
+    return switch (node) {
+        .window => |w| w == window,
+        .branch => false,
+    };
 }
 
 pub fn dropZone(tile: geom.Rect, point: geom.Point) ?Zone {
@@ -316,23 +370,6 @@ pub const Zone = struct {
     split: Split,
     before: bool,
 };
-
-pub fn dropPreview(size: geom.Size, zone: ?Zone) geom.Rect {
-    var rect: geom.Rect = .{ .x = 0, .y = 0, .width = size.width, .height = size.height };
-    const z = zone orelse return rect;
-
-    switch (z.split) {
-        .vertical => {
-            rect.width = @divTrunc(size.width, 2);
-            if (!z.before) rect.x = size.width - rect.width;
-        },
-        .horizontal => {
-            rect.height = @divTrunc(size.height, 2);
-            if (!z.before) rect.y = size.height - rect.height;
-        },
-    }
-    return rect;
-}
 
 // -- arrangement ---------------------------------------------------------
 
@@ -607,7 +644,7 @@ test "dropping on an edge changes the split, dropping in the middle swaps" {
     try std.testing.expectEqual(Split.vertical, layout.root.?.branch.split);
 
     const tile: geom.Rect = .{ .x = 500, .y = 0, .width = 500, .height = 500 };
-    layout.dropOnto(&a, &b, tile, .{ .x = 750, .y = 10 });
+    layout.dropOnto(&a, &b, dropZone(tile, .{ .x = 750, .y = 10 }));
 
     try std.testing.expectEqual(Split.horizontal, layout.root.?.branch.split);
 
@@ -1064,15 +1101,98 @@ test "a resize never flips a split" {
     try std.testing.expectEqual(Split.horizontal, inner.split);
 }
 
-test "dropPreview covers the half on the zone's side, or all for a swap" {
-    const size: geom.Size = .{ .width = 101, .height = 50 };
-    try std.testing.expectEqual(geom.Rect{ .x = 0, .y = 0, .width = 101, .height = 50 }, dropPreview(size, null));
-    try std.testing.expectEqual(
-        geom.Rect{ .x = 51, .y = 0, .width = 50, .height = 50 },
-        dropPreview(size, .{ .split = .vertical, .before = false }),
-    );
-    try std.testing.expectEqual(
-        geom.Rect{ .x = 0, .y = 0, .width = 101, .height = 25 },
-        dropPreview(size, .{ .split = .horizontal, .before = true }),
-    );
+test "dropping beside a sibling on its own side changes nothing" {
+    rules.useDefaultConfig();
+
+    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
+    var a = testWindow();
+    var b = testWindow();
+
+    layout.insert(&a, null, null);
+    layout.insert(&b, &a, null);
+    defer testFree(&layout);
+
+    const root = layout.root.?.branch;
+    try std.testing.expectEqual(&a, root.children[0].window);
+    root.ratio = 0.7;
+
+    // a is already left of b: b's left edge is a no-op, the others are not.
+    const left: Zone = .{ .split = .vertical, .before = true };
+    try std.testing.expect(layout.dropLanding(&a, &b, left) == null);
+    try std.testing.expect(layout.dropLanding(&b, &a, .{ .split = .vertical, .before = false }) == null);
+    try std.testing.expect(layout.dropLanding(&a, &b, .{ .split = .vertical, .before = false }) != null);
+
+    layout.dropOnto(&a, &b, left);
+    try std.testing.expectEqual(root, layout.root.?.branch);
+    try std.testing.expectEqual(&a, root.children[0].window);
+    try std.testing.expectEqual(@as(f32, 0.7), root.ratio);
+}
+
+test "dropLanding includes the space the dragged window leaves" {
+    rules.useDefaultConfig();
+
+    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
+    var a = testWindow();
+    var b = testWindow();
+
+    layout.insert(&a, null, null);
+    layout.insert(&b, &a, null);
+    defer testFree(&layout);
+
+    // [a | b], a onto b's top: a becomes the full-width top row.
+    const top: Zone = .{ .split = .horizontal, .before = true };
+    const landing = layout.dropLanding(&a, &b, top).?;
+    try std.testing.expectEqual(geom.Rect{ .x = 0, .y = 0, .width = 1000, .height = 250 }, landing);
+
+    layout.dropOnto(&a, &b, top);
+    try std.testing.expectEqual(landing, layout.leafRect(&a));
+}
+
+test "dropLanding matches dropOnto for every pair and zone" {
+    rules.useDefaultConfig();
+
+    const zones = [_]?Zone{
+        null,
+        .{ .split = .vertical, .before = true },
+        .{ .split = .vertical, .before = false },
+        .{ .split = .horizontal, .before = true },
+        .{ .split = .horizontal, .before = false },
+    };
+
+    for ([_]usize{ 2, 3, 4, 5 }) |count| {
+        for (0..count) |from| for (0..count) |to| for (zones) |zone| {
+            if (from == to) continue;
+
+            var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 900 } };
+            var windows: [5]Window = undefined;
+            for (windows[0..count], 0..) |*w, i| {
+                w.* = testWindow();
+                layout.insert(w, if (i == 0) null else &windows[i - 1], null);
+            }
+            defer testFree(&layout);
+
+            var before: [5]geom.Rect = undefined;
+            for (windows[0..count], 0..) |*w, i| before[i] = layout.leafRect(w);
+
+            const window = &windows[from];
+            const target = &windows[to];
+            const landing = layout.dropLanding(window, target, zone);
+            layout.dropOnto(window, target, zone);
+
+            if (landing) |rect| {
+                try std.testing.expectEqual(rect, layout.leafRect(window));
+
+                // A preview always means a visible change.
+                var moved = false;
+                for (windows[0..count], 0..) |*w, i| {
+                    if (!before[i].eql(layout.leafRect(w))) moved = true;
+                }
+                try std.testing.expect(moved);
+            } else {
+                for (windows[0..count], 0..) |*w, i| {
+                    try std.testing.expectEqual(before[i], layout.leafRect(w));
+                }
+            }
+        };
+    }
 }

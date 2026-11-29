@@ -376,11 +376,12 @@ pub const Op = union(enum) {
         drop: ?Drop = null,
     };
 
-    /// The tile under the pointer and where in it, applied on release.
+    /// The tile under the pointer, the zone of it the pointer is in, and
+    /// where the dragged window lands if released (always a real change).
     pub const Drop = struct {
         target: *Window,
-        tile: geom.Rect,
-        point: geom.Point,
+        zone: ?Eddy.Zone,
+        landing: geom.Rect,
     };
 };
 
@@ -389,6 +390,7 @@ fn dragTiled(seat: *Seat, m: *Op.Move) void {
 
     const ws = m.window.workspace orelse return clearDrop(m);
     const origin = ws.origin() orelse return clearDrop(m);
+    const output = ws.output orelse return clearDrop(m);
 
     const point: geom.Point = .{
         .x = seat.pointer.x - origin.x,
@@ -397,21 +399,26 @@ fn dragTiled(seat: *Seat, m: *Op.Move) void {
     if (!ws.layout.area.contains(point)) return clearDrop(m);
 
     const hit = ws.layout.tileAt(point) orelse return clearDrop(m);
-    if (hit.window == m.window) return clearDrop(m);
-
-    if (m.drop) |old| {
-        if (old.target != hit.window) old.target.hideDropPreview();
-    }
-    m.drop = .{ .target = hit.window, .tile = hit.rect, .point = point };
-
     const zone = Eddy.dropZone(hit.rect, point);
-    hit.window.showDropPreview(Eddy.dropPreview(hit.window.slot.size(), zone));
+    const landing = ws.layout.dropLanding(m.window, hit.window, zone) orelse return clearDrop(m);
+
+    m.drop = .{ .target = hit.window, .zone = zone, .landing = landing };
+
+    // Drawn on the dragged window: the landing can cover its own tile, which
+    // sits above the target after the focus at op start.
+    const area = ws.layout.area;
+    const p = rules.placeWith(landing, area, m.window.limits, output.blockedEdges(), m.window.bordered());
+    m.window.showDropPreview(.{
+        .x = p.content.x - m.window.slot.x,
+        .y = p.content.y - m.window.slot.y,
+        .width = p.content.width,
+        .height = p.content.height,
+    });
 }
 
 fn clearDrop(m: *Op.Move) void {
-    const drop = m.drop orelse return;
-    drop.target.hideDropPreview();
     m.drop = null;
+    m.window.hideDropPreview();
 }
 
 fn finishDrop(seat: *Seat) void {
@@ -419,12 +426,15 @@ fn finishDrop(seat: *Seat) void {
         .move => |*m| m,
         else => return,
     };
+    if (!m.dragging or m.window.float) return clearDrop(m);
+
+    // The release may share this manage with the last motion.
+    seat.dragTiled(m);
     const drop = m.drop orelse return;
     clearDrop(m);
-    if (!m.dragging or m.window.float) return;
 
     const ws = m.window.workspace orelse return;
-    ws.layout.dropOnto(m.window, drop.target, drop.tile, drop.point);
+    ws.layout.dropOnto(m.window, drop.target, drop.zone);
     wm.dirty = true;
     wm.ipc_dirty = true;
     seat.warpTo(m.window);
@@ -892,7 +902,8 @@ pub fn endRepeat(seat: *Seat, binding: *XkbBinding) void {
 fn modifiers(mods: []const Config.Modifier) river.SeatV1.Modifiers {
     var result: river.SeatV1.Modifiers = .{};
 
-    for (mods) |mod| switch (mod) {
+    for (mods) |mod| switch (mod.resolve(wm.config.modifier)) {
+        .mod => unreachable,
         .shift => result.shift = true,
         .ctrl => result.ctrl = true,
         .alt => result.mod1 = true,
@@ -965,21 +976,21 @@ pub fn reloadBindings(seat: *Seat) void {
 }
 
 fn setupDefaultKeyBindings(seat: *Seat) void {
-    const super: river.SeatV1.Modifiers = .{ .mod4 = true };
-    const super_shift: river.SeatV1.Modifiers = .{ .mod4 = true, .shift = true };
+    const mod = modifiers(&.{.mod});
+    const mod_shift = modifiers(&.{ .mod, .shift });
 
-    XkbBinding.create(seat, super, .t, .{ .spawn = &.{"ghostty"} });
-    XkbBinding.create(seat, super, .space, .{ .spawn = &.{"fuzzel"} });
-    XkbBinding.create(seat, super, .w, .{ .spawn = &.{"zen"} });
-    XkbBinding.create(seat, super_shift, .w, .{ .spawn = &.{ "zen", "--private-window" } });
-    XkbBinding.create(seat, super, .e, .{ .spawn = &.{"nautilus"} });
-    XkbBinding.create(seat, super_shift, .l, .{ .spawn = &.{"waylock"} });
-    XkbBinding.create(seat, super, .i, .{ .spawn = &.{"byt"} });
+    XkbBinding.create(seat, mod, .t, .{ .spawn = &.{"ghostty"} });
+    XkbBinding.create(seat, mod, .space, .{ .spawn = &.{"fuzzel"} });
+    XkbBinding.create(seat, mod, .w, .{ .spawn = &.{"zen"} });
+    XkbBinding.create(seat, mod_shift, .w, .{ .spawn = &.{ "zen", "--private-window" } });
+    XkbBinding.create(seat, mod, .e, .{ .spawn = &.{"nautilus"} });
+    XkbBinding.create(seat, mod_shift, .l, .{ .spawn = &.{"waylock"} });
+    XkbBinding.create(seat, mod, .i, .{ .spawn = &.{"byt"} });
 
-    XkbBinding.create(seat, super, .q, .close);
-    XkbBinding.create(seat, super, .f, .toggle_fullscreen);
-    XkbBinding.create(seat, super_shift, .f, .toggle_float);
-    XkbBinding.create(seat, super, .n, .focus_next);
+    XkbBinding.create(seat, mod, .q, .close);
+    XkbBinding.create(seat, mod, .f, .toggle_fullscreen);
+    XkbBinding.create(seat, mod_shift, .f, .toggle_float);
+    XkbBinding.create(seat, mod, .n, .focus_next);
 
     const arrows = [4]u32{ 0xff51, 0xff53, 0xff52, 0xff54 };
     const letters = [4]xkb.Keysym{ .h, .l, .k, .j };
@@ -988,16 +999,16 @@ fn setupDefaultKeyBindings(seat: *Seat) void {
     inline for (arrows, letters, dirs) |arrow, letter, dir| {
         const key: xkb.Keysym = @fromBackingInt(@intCast(arrow));
 
-        XkbBinding.create(seat, super, key, .{ .focus_direction = dir });
-        XkbBinding.create(seat, super, letter, .{ .focus_direction = dir });
+        XkbBinding.create(seat, mod, key, .{ .focus_direction = dir });
+        XkbBinding.create(seat, mod, letter, .{ .focus_direction = dir });
 
-        XkbBinding.create(seat, super_shift, key, .{ .move_direction = dir });
-        XkbBinding.create(seat, super_shift, letter, .{ .move_direction = dir });
+        XkbBinding.create(seat, mod_shift, key, .{ .move_direction = dir });
+        XkbBinding.create(seat, mod_shift, letter, .{ .move_direction = dir });
     }
 
-    XkbBinding.create(seat, super, .v, .toggle_split);
-    XkbBinding.create(seat, super, .Tab, .scratchpad);
-    XkbBinding.create(seat, super_shift, .s, .send_to_scratchpad);
+    XkbBinding.create(seat, mod, .v, .toggle_split);
+    XkbBinding.create(seat, mod, .Tab, .scratchpad);
+    XkbBinding.create(seat, mod_shift, .s, .send_to_scratchpad);
 
     const question: xkb.Keysym = @fromBackingInt(@intCast(0x03f));
     const minus: xkb.Keysym = @fromBackingInt(@intCast(0x02d));
@@ -1006,36 +1017,36 @@ fn setupDefaultKeyBindings(seat: *Seat) void {
     const kp_add: xkb.Keysym = @fromBackingInt(@intCast(0xffab));
     const kp_subtract: xkb.Keysym = @fromBackingInt(@intCast(0xffad));
 
-    XkbBinding.create(seat, super, question, .{ .resize = .grow_width });
-    XkbBinding.create(seat, super, plus, .{ .resize = .grow_width });
+    XkbBinding.create(seat, mod, question, .{ .resize = .grow_width });
+    XkbBinding.create(seat, mod, plus, .{ .resize = .grow_width });
 
-    XkbBinding.create(seat, super, minus, .{ .resize = .shrink_width });
-    XkbBinding.create(seat, super, underscore, .{ .resize = .shrink_width });
+    XkbBinding.create(seat, mod, minus, .{ .resize = .shrink_width });
+    XkbBinding.create(seat, mod, underscore, .{ .resize = .shrink_width });
 
-    XkbBinding.create(seat, super, kp_add, .{ .resize = .grow_width });
-    XkbBinding.create(seat, super, kp_subtract, .{ .resize = .shrink_width });
+    XkbBinding.create(seat, mod, kp_add, .{ .resize = .grow_width });
+    XkbBinding.create(seat, mod, kp_subtract, .{ .resize = .shrink_width });
 
-    XkbBinding.create(seat, super_shift, plus, .{ .resize = .grow_height });
-    XkbBinding.create(seat, super_shift, question, .{ .resize = .grow_height });
-    XkbBinding.create(seat, super_shift, underscore, .{ .resize = .shrink_height });
-    XkbBinding.create(seat, super_shift, minus, .{ .resize = .shrink_height });
-    XkbBinding.create(seat, super_shift, kp_add, .{ .resize = .grow_height });
-    XkbBinding.create(seat, super_shift, kp_subtract, .{ .resize = .shrink_height });
+    XkbBinding.create(seat, mod_shift, plus, .{ .resize = .grow_height });
+    XkbBinding.create(seat, mod_shift, question, .{ .resize = .grow_height });
+    XkbBinding.create(seat, mod_shift, underscore, .{ .resize = .shrink_height });
+    XkbBinding.create(seat, mod_shift, minus, .{ .resize = .shrink_height });
+    XkbBinding.create(seat, mod_shift, kp_add, .{ .resize = .grow_height });
+    XkbBinding.create(seat, mod_shift, kp_subtract, .{ .resize = .shrink_height });
 
-    XkbBinding.create(seat, super, .Escape, .exit);
+    XkbBinding.create(seat, mod, .Escape, .exit);
 
     inline for (1..10) |n| {
         const keysym: xkb.Keysym = @fromBackingInt(@intCast('0' + n));
-        XkbBinding.create(seat, super, keysym, .{ .focus_workspace = n });
-        XkbBinding.create(seat, super_shift, keysym, .{ .send_to_workspace = n });
+        XkbBinding.create(seat, mod, keysym, .{ .focus_workspace = n });
+        XkbBinding.create(seat, mod_shift, keysym, .{ .send_to_workspace = n });
     }
 }
 
 fn setupDefaultPointerBindings(seat: *Seat) void {
-    const super: river.SeatV1.Modifiers = .{ .mod4 = true };
+    const mod = modifiers(&.{.mod});
 
-    PointerBinding.create(seat, super, event_codes.BTN_LEFT, .pointer_move);
-    PointerBinding.create(seat, super, event_codes.BTN_RIGHT, .pointer_resize);
+    PointerBinding.create(seat, mod, event_codes.BTN_LEFT, .pointer_move);
+    PointerBinding.create(seat, mod, event_codes.BTN_RIGHT, .pointer_resize);
 }
 
 fn shellListener(
