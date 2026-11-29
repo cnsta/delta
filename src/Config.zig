@@ -19,6 +19,7 @@ input: Input = .{},
 layout: Layout = .{},
 animation: Animation = .{},
 
+modifier: Modifier = .super,
 bindings: ?[]const Binding = null,
 on_error: ?[]const []const u8 = null,
 pointer_bindings: ?[]const PointerBinding = null,
@@ -194,7 +195,20 @@ pub const Layout = struct {
     resize_step: i32 = 32,
 };
 
-pub const Modifier = enum { shift, ctrl, alt, super, mod3, mod5 };
+pub const Modifier = enum {
+    /// Placeholder for the top-level `.modifier`.
+    mod,
+    shift,
+    ctrl,
+    alt,
+    super,
+    mod3,
+    mod5,
+
+    pub fn resolve(m: Modifier, main: Modifier) Modifier {
+        return if (m == .mod) main else m;
+    }
+};
 
 pub const Binding = struct {
     mods: []const Modifier = &.{},
@@ -404,6 +418,11 @@ pub fn parse(gpa: Allocator, source: [:0]const u8, report: *?[]const u8) error{O
 }
 
 fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMemory}!bool {
+    if (config.modifier == .mod) {
+        report.* = try gpa.dupe(u8, "modifier must be a real key (.super, .alt, .ctrl, ...), not .mod");
+        return true;
+    }
+
     if (@rem(config.gaps.between, 2) != 0) {
         report.* = try std.fmt.allocPrint(
             gpa,
@@ -892,6 +911,28 @@ test "bindings parse and resolve their keysyms" {
     try std.testing.expectEqual(xkb.Keysym.q, keysym(bindings[1].keys[0]).?);
     try std.testing.expectEqual(xkb.Keysym.F1, keysym(bindings[2].keys[0]).?);
     try std.testing.expectEqual(@as(usize, 0), bindings[2].mods.len);
+}
+
+test ".mod stands for the configured modifier" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+    defer if (report) |r| gpa.free(r);
+
+    var loaded = (try parse(gpa,
+        \\.{
+        \\    .modifier = .alt,
+        \\    .bindings = .{ .{ .mods = .{ .mod, .shift }, .keys = .{"q"}, .action = .close } },
+        \\}
+    , &report)).?;
+    defer loaded.deinit();
+
+    const config = loaded.config;
+    try std.testing.expectEqual(Modifier.alt, config.bindings.?[0].mods[0].resolve(config.modifier));
+    try std.testing.expectEqual(Modifier.shift, config.bindings.?[0].mods[1].resolve(config.modifier));
+    try std.testing.expectEqual(Modifier.super, (Config{}).modifier);
+
+    try std.testing.expect(try parse(gpa, ".{ .modifier = .mod }", &report) == null);
+    try std.testing.expect(std.mem.indexOf(u8, report.?, "modifier") != null);
 }
 
 test "an unknown key name is rejected by name" {
