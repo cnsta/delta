@@ -114,7 +114,7 @@ options, everything has a default and anything omitted keeps it.
 
     .window_rules = .{
         .{ .matches = .{.{ .app_id = "vesktop" }}, .workspace = 4 },
-        .{ .matches = .{.{ .app_id = "*", .dialog = true }}, .float = true },
+        .{ .matches = .{.{ .app_id = "steam", .dialog = true }}, .float = false },
     },
 }
 ```
@@ -127,9 +127,12 @@ Rules can also set floating `.size`/`.position` (fractions or pixels), the
 `example-config.zon`.
 
 A window counts as a `.dialog` if it has a parent or a fixed size. Dialogs float
-by default, and floating windows always stack above tiled ones.
+by default (a built-in rule that runs before yours, so `.float = false`
+overrides it), and floating windows always stack above tiled ones.
 
-Rules are evaluated again whenever a window changes its app_id or title.
+Rules are evaluated again whenever a window changes its app_id, title or parent,
+or becomes (or stops being) a dialog: GTK often sends its fixed size only after
+the window has opened. A window floated by a rule after it opened is centred.
 `.float`, `.fullscreen`, `.workspace`, `.output`, `.scratchpad` and `.sticky`
 follow when their outcome changes, but not once you have changed that property
 yourself. A rule that stops matching undoes nothing. `.focused` and `.warp`

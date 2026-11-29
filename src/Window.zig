@@ -854,7 +854,7 @@ pub fn manage(window: *Window) void {
         window.ruled = applied;
         window.rules_stale = false;
 
-        window.float = applied.float orelse window.isDialog();
+        window.float = applied.float orelse false;
         if (applied.sticky orelse false) {
             window.sticky = true;
             window.float = true;
@@ -979,7 +979,10 @@ fn reapplyRules(window: *Window) void {
     } else if (ruledOutput(diff)) |output| {
         window.moveByRule(output.workspace);
     }
-    if (diff.float) |on| window.setFloat(on);
+    if (diff.float) |on| {
+        window.setFloat(on);
+        if (on) window.float_box = geom.Rect.zero;
+    }
     if (diff.sticky) |on| {
         if (on and !window.sticky) window.setSticky(true);
     }
@@ -1038,9 +1041,17 @@ fn listener(_: *river.WindowV1, event: river.WindowV1.Event, window: *Window) vo
     switch (event) {
         .closed => window.closed = true,
 
-        .dimensions_hint => |args| window.limits = .{
-            .min = .{ .width = args.min_width, .height = args.min_height },
-            .max = .{ .width = args.max_width, .height = args.max_height },
+        .dimensions_hint => |args| {
+            const was = window.isDialog();
+            window.limits = .{
+                .min = .{ .width = args.min_width, .height = args.min_height },
+                .max = .{ .width = args.max_width, .height = args.max_height },
+            };
+            // GTK can send its fixed size after the first manage: re-resolve.
+            if (window.isDialog() != was) {
+                window.rules_stale = true;
+                log.debug("dialog {s} -> {}", .{ window.identifier(), !was });
+            }
         },
 
         .dimensions => |args| {

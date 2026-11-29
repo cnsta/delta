@@ -196,6 +196,7 @@
         .{ .matches = .{.{ .title = "Picture-in-Picture" }}, .float = true, .sticky = true, .size = .{ .width = 480, .height = 270 }, .position = .{ .x = 1, .y = 1 } },
         // Also: .border = false (no border, no inset), .scratchpad = true
         // (open in the scratchpad), .fullscreen, .focused, .warp.
-        .{ .matches = .{.{ .app_id = "*", .dialog = true }}, .float = true },
+        // Dialogs (parent or fixed size) float by default. Tile one app's:
+        .{ .matches = .{.{ .app_id = "steam", .dialog = true }}, .float = false },
     },
 }

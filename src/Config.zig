@@ -305,7 +305,8 @@ pub const Resolved = struct {
 };
 
 pub fn resolve(config: *const Config, candidate: Candidate) Resolved {
-    var result: Resolved = .{};
+    // Built-in lowest-priority rule: dialogs float.
+    var result: Resolved = .{ .float = if (candidate.dialog) true else null };
 
     for (config.window_rules) |rule| {
         if (!applies(rule, candidate)) continue;
@@ -1062,6 +1063,29 @@ test "later rules win, and excludes beat matches" {
         @as(?bool, null),
         config.resolve(.{ .app_id = "zen", .title = "Zen", .dialog = false }).focused,
     );
+}
+
+test "dialogs float by default, and a rule can override that" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+    defer if (report) |r| gpa.free(r);
+
+    var empty = (try parse(gpa, ".{}", &report)).?;
+    defer empty.deinit();
+
+    const portal: Candidate = .{ .app_id = "xdg-desktop-portal-gtk", .title = "Open With…", .dialog = true };
+    try std.testing.expectEqual(@as(?bool, true), empty.config.resolve(portal).float);
+    try std.testing.expectEqual(
+        @as(?bool, null),
+        empty.config.resolve(.{ .app_id = "foot", .title = "foot", .dialog = false }).float,
+    );
+
+    var tiled = (try parse(gpa,
+        \\.{ .window_rules = .{ .{ .matches = .{ .{ .app_id = "xdg-desktop-portal-gtk" } }, .float = false } } }
+    , &report)).?;
+    defer tiled.deinit();
+
+    try std.testing.expectEqual(@as(?bool, false), tiled.config.resolve(portal).float);
 }
 
 test "a rename applies only outcomes that changed to a new opinion" {
