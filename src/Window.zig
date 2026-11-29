@@ -49,6 +49,7 @@ limits: rules.Limits = .{},
 placed: ?geom.Point = null,
 clip_applied: geom.Rect = geom.Rect.zero,
 motion: animation.Lerp = .zero,
+snap_position: bool = false,
 desktop_offset: animation.Lerp = .zero,
 desktop_enter: bool = false,
 pending_move: ?Destination = null,
@@ -535,11 +536,12 @@ fn apply(window: *Window, p: rules.Placement) void {
         });
     }
 
-    if (window.placed == null or size_changed) {
+    if (window.placed == null or size_changed or window.snap_position) {
         window.placeInSlot(.immediate);
     } else if (origin_moved) {
         window.placeInSlot(.animated);
     }
+    window.snap_position = false;
 }
 
 const Placement = enum { immediate, animated };
@@ -738,6 +740,7 @@ pub fn finishMove(window: *Window) void {
 pub fn moveFloat(window: *Window, dx: i32, dy: i32) void {
     window.float_box.x += dx;
     window.float_box.y += dy;
+    window.snap_position = true;
 }
 
 pub fn resizeFloat(window: *Window, dx: i32, dy: i32) void {
