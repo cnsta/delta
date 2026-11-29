@@ -56,6 +56,8 @@ scratch_home: ?Workspace.Id = null,
 bounds: geom.Size = geom.Size.zero,
 fade: ?Overlay = null,
 drop_preview: ?Overlay = null,
+drop_rect: geom.Rect = geom.Rect.zero,
+drop_alpha: animation.Fade = .{ .settled = 0 },
 stashed: bool = false,
 sticky: bool = false,
 fade_alpha: animation.Fade = .{ .settled = 0 },
@@ -169,7 +171,7 @@ pub fn maybeDestroy(window: *Window) void {
 
     if (window.fade) |*fade| fade.destroy();
     window.fade = null;
-    window.hideDropPreview();
+    window.destroyDropPreview();
 
     var seats = list.safeIterator(Seat, .link, &wm.seats);
     while (seats.next()) |seat| seat.forgetWindow(window);
@@ -391,6 +393,7 @@ pub fn animating(window: *const Window) bool {
     if (window.pending_move != null) return true;
     if (!window.motion.done(wm.millis(), duration)) return true;
     if (!window.desktop_offset.done(wm.millis(), duration)) return true;
+    if (!window.drop_alpha.done(wm.millis(), duration)) return true;
     return !window.border_focus.done(wm.millis(), duration);
 }
 
@@ -406,20 +409,56 @@ fn syncBounds(window: *Window) void {
     window.bounds = wanted;
 }
 
+/// Fades the preview in at `rect` (layout coordinates); a new rect while it
+/// is shown moves it without restarting the fade.
 pub fn showDropPreview(window: *Window, rect: geom.Rect) void {
     if (window.drop_preview == null) {
         window.drop_preview = Overlay.create(window) orelse return;
+        window.drop_alpha = .{ .settled = 0 };
     }
-    window.drop_preview.?.update(
-        .{ .x = rect.x, .y = rect.y },
-        rect.size(),
-        Overlay.Color.rgba(wm.config.border.focused, 0.35),
+    window.drop_rect = rect;
+    window.drop_alpha.retarget(1, wm.millis(), animationDuration(), wm.config.animation.curve);
+}
+
+/// Fades the preview out; `syncDropPreview` destroys it once invisible.
+pub fn hideDropPreview(window: *Window) void {
+    if (window.drop_preview == null) return;
+    window.drop_alpha.retarget(0, wm.millis(), animationDuration(), wm.config.animation.curve);
+}
+
+pub fn destroyDropPreview(window: *Window) void {
+    if (window.drop_preview) |*overlay| overlay.destroy();
+    window.drop_preview = null;
+    window.drop_alpha = .{ .settled = 0 };
+}
+
+/// Per frame. Offset by the window's current motion so the preview stays put
+/// while the dropped window slides into it.
+pub fn syncDropPreview(window: *Window) void {
+    const overlay = if (window.drop_preview) |*o| o else return;
+
+    const duration = animationDuration();
+    const now = wm.millis();
+    const curve = wm.config.animation.curve;
+
+    const alpha = window.drop_alpha.at(now, duration, curve);
+    if (window.drop_alpha.done(now, duration) and window.drop_alpha.goal() == 0) {
+        window.destroyDropPreview();
+        return;
+    }
+
+    const at = window.motion.at(now, duration, curve);
+    overlay.update(
+        .{ .x = window.drop_rect.x - at.x, .y = window.drop_rect.y - at.y },
+        window.drop_rect.size(),
+        Overlay.Color.rgba(wm.config.dropPreviewColor(), drop_preview_opacity * alpha),
     );
 }
 
-pub fn hideDropPreview(window: *Window) void {
-    if (window.drop_preview) |*overlay| overlay.destroy();
-    window.drop_preview = null;
+const drop_preview_opacity = 0.35;
+
+fn animationDuration() i64 {
+    return if (wm.config.animation.enabled) wm.config.animation.duration else 0;
 }
 
 pub fn bordered(window: *const Window) bool {
@@ -795,7 +834,7 @@ pub fn syncDecoration(window: *Window) void {
 
     const c = color.lerp(
         color.hex(wm.config.border.inactive),
-        color.hex(wm.config.border.focused),
+        color.hex(wm.config.focusedBorder()),
         t,
     );
 
@@ -981,6 +1020,8 @@ fn reapplyRules(window: *Window) void {
     }
     if (diff.float) |on| {
         window.setFloat(on);
+        // Not placed by the user: centre it like a float at map
+        // (initialFloatBox), not in the tile it briefly had.
         if (on) window.float_box = geom.Rect.zero;
     }
     if (diff.sticky) |on| {
