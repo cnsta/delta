@@ -368,6 +368,7 @@ fn renderStart(delta: *Delta) void {
     while (it.next()) |window| {
         window.syncPosition();
         window.syncFade();
+        window.syncDropPreview();
     }
 
     delta.obj.renderFinish();
@@ -563,7 +564,7 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
     const secs = @divTrunc(now - since, 1000);
     switch (cause) {
         .none => {},
-        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus)", .{ secs, w.identifier() }),
+        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha)", .{ secs, w.identifier() }),
         .fade => |w| log.warn("animation active for {d}s, held by window {s} (fade, pending_fade={})", .{ secs, w.identifier(), w.pending_fade }),
         .workspace => |ws| log.warn("animation active for {d}s, held by workspace {d} (slide offset)", .{ secs, ws.id }),
         .scratchpad => log.warn("animation active for {d}s, held by the closing scratchpad", .{secs}),

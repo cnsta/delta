@@ -408,12 +408,7 @@ fn dragTiled(seat: *Seat, m: *Op.Move) void {
     // sits above the target after the focus at op start.
     const area = ws.layout.area;
     const p = rules.placeWith(landing, area, m.window.limits, output.blockedEdges(), m.window.bordered());
-    m.window.showDropPreview(.{
-        .x = p.content.x - m.window.slot.x,
-        .y = p.content.y - m.window.slot.y,
-        .width = p.content.width,
-        .height = p.content.height,
-    });
+    m.window.showDropPreview(p.content);
 }
 
 fn clearDrop(m: *Op.Move) void {
@@ -842,6 +837,7 @@ pub fn pointerMove(seat: *Seat, window: *Window) void {
     if (seat.op != .none) return;
 
     _ = seat.focus(window);
+    raise(window);
     seat.obj.opStartPointer();
     seat.op = .{ .move = .{ .window = window } };
     seat.op_dx = 0;
