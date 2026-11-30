@@ -1,0 +1,25 @@
+#!/bin/sh
+# River's init (river -c), run by river-delta.service inside the compositor:
+# publishes the session environment to systemd and D-Bus, then becomes the
+# window manager.
+set -u
+
+set --
+for var in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP \
+  XDG_SESSION_TYPE XDG_RUNTIME_DIR PATH; do
+  eval "value=\${$var-}"
+  if [ -n "$value" ]; then
+    set -- "$@" "$var"
+  else
+    systemctl --user unset-environment "$var" || true
+  fi
+done
+
+if [ "$#" -gt 0 ]; then
+  systemctl --user import-environment "$@"
+  dbus-update-activation-environment --systemd "$@"
+fi
+
+# Anything else to run once the environment is published goes here.
+
+exec delta-wm

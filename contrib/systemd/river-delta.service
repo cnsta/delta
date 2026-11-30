@@ -1,0 +1,33 @@
+# River + delta as a systemd user session, for systems without the NixOS module
+# (which generates the equivalent of this file and the two scripts next to it).
+#
+# Install:
+#   river-delta.service  -> ~/.config/systemd/user/ (or /etc/systemd/user/)
+#   river-delta-init     -> ~/.local/bin/ (adjust ExecStart below if elsewhere)
+#   river-delta-session  -> somewhere on PATH, e.g. /usr/local/bin/
+#   river.desktop        -> /usr/share/wayland-sessions/ (optional)
+# then point greetd (or your display manager) at river-delta-session.
+
+[Unit]
+Description=River Wayland compositor session
+Documentation=man:river(1)
+BindsTo=graphical-session.target
+Before=graphical-session.target xdg-desktop-autostart.target
+Wants=graphical-session-pre.target xdg-desktop-autostart.target
+After=graphical-session-pre.target
+PropagatesStopTo=graphical-session.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/bin/river -c %h/.local/bin/river-delta-init
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin
+# Environment=WLR_RENDERER=vulkan
+UnsetEnvironment=WAYLAND_DISPLAY DISPLAY
+ExecStopPost=/usr/bin/systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XDG_SESSION_TYPE XDG_SESSION_DESKTOP XDG_CURRENT_DESKTOP
+Restart=no
+TimeoutStartSec=30s
+TimeoutStopSec=10s
+Slice=session.slice
+OOMScoreAdjust=-500
+

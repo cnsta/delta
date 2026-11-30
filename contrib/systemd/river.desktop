@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=River
+Comment=River compositor with the delta-wm window manager
+Exec=river-delta-session
+Type=Application
+DesktopNames=river
+

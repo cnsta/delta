@@ -92,6 +92,25 @@
     derivationArgs.passthru.providedSessions = ["river"];
   };
 
+  # What the running session was started from. A river or delta update changes
+  # it, but switch leaves the running session alone (restartIfChanged = false
+  # below), so the user activation script compares the two and says so.
+  sessionStamp = "${cfg.package} ${initScript}";
+
+  stampScript = pkgs.writeShellScript "river-delta-stamp" ''
+    printf '%s\n' ${lib.escapeShellArg sessionStamp} > "$RUNTIME_DIRECTORY/running"
+  '';
+
+  updateCheckScript = pkgs.writeShellScript "river-delta-update-check" ''
+    # No stamp while the session runs = started by a unit predating it: old too.
+    ${systemctl} --user -q is-active river-delta.service || exit 0
+    stamp="''${XDG_RUNTIME_DIR:-/run/user/$(${pkgs.coreutils}/bin/id -u)}/river-delta/running"
+    [ "$(${pkgs.coreutils}/bin/cat "$stamp" 2>/dev/null)" = ${lib.escapeShellArg sessionStamp} ] && exit 0
+    ${pkgs.libnotify}/bin/notify-send -a river-delta -u critical \
+      "River/delta updated" \
+      "The running session is the previous version. Log out and back in (or reboot) to use the new one."
+  '';
+
   kanshiConfigFile =
     optionalString (cfg.kanshi.config != null)
     " -c ${pkgs.writeText "kanshi-config" cfg.kanshi.config}";
@@ -366,6 +385,14 @@ in {
       };
     };
 
+    notifyOnUpdate =
+      mkEnableOption ''
+        a desktop notification (notify-send) when a system switch updates river
+        or the window manager. The running session is never restarted by a
+        switch; it keeps the old version until you log out
+      ''
+      // {default = true;};
+
     xwayland.enable = mkEnableOption "XWayland support" // {default = true;};
 
     xdgAutostart.enable =
@@ -590,6 +617,11 @@ in {
 
     security.pam.services.levee = mkIf cfg.levee.enable {};
 
+    # Runs as each user on every switch (nixos-activation.service).
+    system.userActivationScripts.river-delta-update-check = mkIf cfg.notifyOnUpdate ''
+      ${updateCheckScript} || true
+    '';
+
     programs.xwayland.enable = cfg.xwayland.enable;
 
     services.graphical-desktop.enable = true;
@@ -609,10 +641,13 @@ in {
       unitConfig = {
         PropagatesStopTo = ["graphical-session.target"];
       };
+      restartIfChanged = false;
 
       serviceConfig = {
         Type = "notify";
         NotifyAccess = "all";
+        RuntimeDirectory = "river-delta";
+        ExecStartPre = "${stampScript}";
         ExecStart = "${cfg.package}/bin/river -c ${initScript}";
         Environment =
           ["PATH=${cfg.path}"]
