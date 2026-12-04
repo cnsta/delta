@@ -284,11 +284,11 @@ fn shellListener(
     output: *Output,
 ) void {
     switch (event) {
-        .non_exclusive_area => |args| output.usable = .{
-            .x = args.x,
-            .y = args.y,
-            .width = args.width,
-            .height = args.height,
+        .non_exclusive_area => |args| {
+            const usable: geom.Rect = .{ .x = args.x, .y = args.y, .width = args.width, .height = args.height };
+            if (output.usable) |old| if (old.eql(usable)) return;
+            output.usable = usable;
+            wm.ipc_dirty = true;
         },
     }
 }
