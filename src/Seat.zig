@@ -163,8 +163,14 @@ pub fn forgetWindow(seat: *Seat, window: *Window) void {
     }
 }
 
+fn setOutput(seat: *Seat, output: ?*Output) void {
+    if (seat.output == output) return;
+    seat.output = output;
+    wm.ipc_dirty = true;
+}
+
 pub fn forgetOutput(seat: *Seat, output_gone: *Output) void {
-    if (seat.output == output_gone) seat.output = null;
+    if (seat.output == output_gone) seat.setOutput(null);
 }
 
 // -- queries -----------------------------------------------------------
@@ -191,7 +197,7 @@ fn revalidateFocus(seat: *Seat) void {
 fn updateOutput(seat: *Seat) void {
     if (seat.pointer_known) {
         if (Output.at(seat.pointer)) |o| {
-            seat.output = o;
+            seat.setOutput(o);
             return;
         }
     }
@@ -199,7 +205,7 @@ fn updateOutput(seat: *Seat) void {
     if (seat.focused) |w| {
         if (w.workspace) |ws| {
             if (ws.output) |o| {
-                seat.output = o;
+                seat.setOutput(o);
                 return;
             }
         }
@@ -207,7 +213,7 @@ fn updateOutput(seat: *Seat) void {
 
     if (seat.output != null) return;
 
-    seat.output = wm.outputs.first();
+    seat.setOutput(wm.outputs.first());
 }
 
 pub fn repeatDeadline(seat: *const Seat) ?i64 {
@@ -332,7 +338,7 @@ pub fn applyWarp(seat: *Seat) void {
     const output = ws.output orelse return;
 
     if (!warpOnFocus()) {
-        seat.output = output;
+        seat.setOutput(output);
         return;
     }
 
@@ -341,7 +347,7 @@ pub fn applyWarp(seat: *Seat) void {
     seat.obj.pointerWarp(x, y);
     seat.pointer = .{ .x = x, .y = y };
     seat.pointer_known = true;
-    seat.output = ws.output;
+    seat.setOutput(ws.output);
 }
 
 fn endOp(seat: *Seat) void {
