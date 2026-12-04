@@ -23,6 +23,7 @@ const Workspace = @import("Workspace.zig");
 const Config = @import("Config.zig");
 const Server = @import("ipc/Server.zig");
 const Overlay = @import("overlay.zig");
+const Publisher = @import("ipc/Publisher.zig");
 const Stats = @import("util/stats.zig");
 const Instant = @import("util/animation.zig").Instant;
 
@@ -68,7 +69,7 @@ server: ?Server = null,
 ipc_arena: std.heap.ArenaAllocator,
 ipc_buf: std.ArrayList(u8) = .empty,
 ipc_path: ?[]const u8 = null,
-ipc_last: std.ArrayList(u8) = .empty,
+publisher: Publisher = .{},
 ipc_reply: std.ArrayList(u8) = .empty,
 ipc_dirty: bool = false,
 registry: *wl.Registry,
@@ -468,7 +469,6 @@ pub fn deinit(delta: *Delta) void {
 
     delta.ipc_arena.deinit();
     delta.ipc_buf.deinit(delta.gpa);
-    delta.ipc_last.deinit(delta.gpa);
     delta.ipc_reply.deinit(delta.gpa);
 }
 
@@ -481,29 +481,29 @@ fn publish(delta: *Delta) void {
 
     _ = delta.ipc_arena.reset(.retain_capacity);
     const arena = delta.ipc_arena.allocator();
-
-    const state = snapshot.build(arena) catch return;
-
     delta.ipc_buf.clearRetainingCapacity();
+    delta.stats.ipc_publishes += 1;
 
-    inline for (.{
-        protocol.Event{ .outputs_changed = state.outputs },
-        protocol.Event{ .workspaces_changed = state.workspaces },
-        protocol.Event{ .windows_changed = state.windows },
-    }) |event| {
-        const line = std.json.Stringify.valueAlloc(arena, event, .{}) catch return;
-        delta.ipc_buf.appendSlice(delta.gpa, line) catch return;
-        delta.ipc_buf.append(delta.gpa, '\n') catch return;
-    }
-
-    if (std.mem.eql(u8, delta.ipc_buf.items, delta.ipc_last.items)) return;
-
-    server.publishRaw(delta.ipc_buf.items);
-
-    delta.ipc_last.clearRetainingCapacity();
-    delta.ipc_last.appendSlice(delta.gpa, delta.ipc_buf.items) catch {
-        delta.ipc_last.clearRetainingCapacity();
+    // Only the kinds that changed are sent (see Publisher), in this order.
+    const sent = delta.publishKinds(arena) catch {
+        // Some hashes may already be updated for lines never sent.
+        delta.publisher.reset();
+        return;
     };
+    if (sent == 0) return;
+
+    delta.stats.ipc_events += sent;
+    server.publishRaw(delta.ipc_buf.items);
+}
+
+fn publishKinds(delta: *Delta, arena: std.mem.Allocator) !u64 {
+    const p = &delta.publisher;
+    const out = &delta.ipc_buf;
+    var sent: u64 = 0;
+    sent += @intFromBool(try p.add(delta.gpa, out, .outputs, try snapshot.outputs(arena)));
+    sent += @intFromBool(try p.add(delta.gpa, out, .workspaces, try snapshot.workspaces(arena)));
+    sent += @intFromBool(try p.add(delta.gpa, out, .windows, try snapshot.windows(arena)));
+    return sent;
 }
 
 fn reportConfigError(delta: *Delta, message: []const u8) void {
