@@ -107,6 +107,13 @@ pub const Fade = union(enum) {
             .moving => |m| m.to,
         };
     }
+
+    pub fn startedAt(fade: Fade) ?Instant {
+        return switch (fade) {
+            .settled => null,
+            .moving => |m| m.start,
+        };
+    }
 };
 
 pub const Lerp = union(enum) {
@@ -178,6 +185,13 @@ pub const Lerp = union(enum) {
         return switch (lerp) {
             .settled => |p| p,
             .moving => |m| m.to,
+        };
+    }
+
+    pub fn startedAt(lerp: Lerp) ?Instant {
+        return switch (lerp) {
+            .settled => null,
+            .moving => |m| m.start,
         };
     }
 };
@@ -272,4 +286,17 @@ test "sub-millisecond time advances an animation" {
     try std.testing.expectApproxEqAbs(@as(f32, 0.6944), fade.at(.fromMicros(6944), 10, .linear), 0.0001);
     try std.testing.expect(!fade.done(.fromMicros(9999), 10));
     try std.testing.expect(fade.done(.fromMicros(10_000), 10));
+}
+
+test "startedAt is the retarget time while moving, null once settled" {
+    var lerp: Lerp = .zero;
+    try std.testing.expectEqual(@as(?Instant, null), lerp.startedAt());
+    lerp.retarget(.{ .x = 10, .y = 0 }, at_ms(500), 100, .linear);
+    try std.testing.expectEqual(@as(?Instant, at_ms(500)), lerp.startedAt());
+    lerp.settle();
+    try std.testing.expectEqual(@as(?Instant, null), lerp.startedAt());
+
+    var fade: Fade = .{ .settled = 0 };
+    fade.retarget(1, at_ms(7), 100, .linear);
+    try std.testing.expectEqual(@as(?Instant, at_ms(7)), fade.startedAt());
 }
