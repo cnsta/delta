@@ -22,6 +22,8 @@ wakeups: u64 = 0,
 timer_wakeups: u64 = 0,
 manage_dirty: u64 = 0,
 animation_frames: u64 = 0,
+ipc_publishes: u64 = 0,
+ipc_events: u64 = 0,
 
 last_frame: ?u64 = null,
 
@@ -83,6 +85,8 @@ pub fn report(stats: *const Stats, scratch: std.mem.Allocator, t: u64) !protocol
         .timer_wakeups = stats.timer_wakeups,
         .manage_dirty = stats.manage_dirty,
         .animation_frames = stats.animation_frames,
+        .ipc_publishes = stats.ipc_publishes,
+        .ipc_events = stats.ipc_events,
         .allocs = counting.allocs -| stats.allocs_at_reset,
         .alloc_bytes = counting.bytes -| stats.bytes_at_reset,
         .live_bytes = counting.live,
