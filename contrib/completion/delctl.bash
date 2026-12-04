@@ -1,10 +1,9 @@
 # Bash completion for delctl.
 
 _delctl() {
-  local cur prev commands options
+  local cur commands options
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
-  prev="${COMP_WORDS[COMP_CWORD - 1]}"
 
   commands="outputs workspaces windows layers focused version stats watch action"
   options="--json -h --help"
