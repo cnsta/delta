@@ -580,6 +580,18 @@ fn animating(delta: *Delta) bool {
 }
 
 fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
+    const newest: ?Instant = switch (cause) {
+        .motion, .fade => |w| w.newestAnimationStart(),
+        .workspace => |ws| ws.offset.startedAt(),
+        .none, .scratchpad => null,
+    };
+    if (newest) |start| {
+        if (delta.instant().since(start) < stuck_animation_ms * std.time.us_per_ms) {
+            delta.animating_since = now;
+            return;
+        }
+    }
+
     const since = delta.animating_since orelse {
         delta.animating_since = now;
         return;
