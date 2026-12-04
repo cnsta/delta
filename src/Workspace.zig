@@ -194,6 +194,21 @@ pub fn animating(ws: *const Workspace) bool {
     return !ws.offset.done(wm.instant(), wm.config.animation.duration);
 }
 
+pub fn windowAt(ws: *Workspace, point: geom.Point) ?*Window {
+    const o = ws.origin() orelse return null;
+    const local: geom.Point = .{ .x = point.x - o.x, .y = point.y - o.y };
+
+    var it = ws.windows.iterator(.reverse);
+    while (it.next()) |window| {
+        if (!window.visible() or window.unfocusable()) continue;
+        if (window.fullscreen != null) return window;
+        if (window.float and window.slot.contains(local)) return window;
+    }
+
+    if (!ws.layout.area().contains(local)) return null;
+    return ws.layout.windowAt(local);
+}
+
 pub fn origin(ws: *const Workspace) ?geom.Point {
     const output = ws.output orelse ws.last_output orelse return null;
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
