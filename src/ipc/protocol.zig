@@ -247,6 +247,9 @@ pub const Stats = struct {
     manage_dirty: u64 = 0,
     animation_frames: u64 = 0,
 
+    ipc_publishes: u64 = 0,
+    ipc_events: u64 = 0,
+
     allocs: u64 = 0,
     alloc_bytes: u64 = 0,
     live_bytes: i64 = 0,

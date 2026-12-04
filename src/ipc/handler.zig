@@ -95,7 +95,7 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool) ![]con
         .event_stream => {
             streaming.* = true;
 
-            wm.ipc_last.clearRetainingCapacity();
+            wm.publisher.reset();
             wm.ipc_dirty = true;
             wm.dirty = true;
 

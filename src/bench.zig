@@ -3,6 +3,7 @@ const std = @import("std");
 const wm = &@import("Delta.zig").instance;
 const geom = @import("util/geom.zig");
 const protocol = @import("ipc/protocol.zig");
+const Publisher = @import("ipc/Publisher.zig");
 const rules = @import("layouts/rules.zig");
 
 const Config = @import("Config.zig");
@@ -247,6 +248,22 @@ const Bench = struct {
                 c.gpa.free(line);
             }
         }{ .gpa = b.gpa, .lean = lean });
+
+        // An unchanged windows_changed now costs a hash, not the JSON above.
+        var publisher: Publisher = .{};
+        var primed: std.ArrayList(u8) = .empty;
+        defer primed.deinit(b.gpa);
+        _ = try publisher.add(b.gpa, &primed, .windows, lean);
+
+        try b.measure("hash.windows_unchanged", n, 1, struct {
+            gpa: std.mem.Allocator,
+            publisher: *Publisher,
+            out: *std.ArrayList(u8),
+            lean: []const protocol.Window,
+            fn run(c: @This()) void {
+                std.mem.doNotOptimizeAway(c.publisher.add(c.gpa, c.out, .windows, c.lean) catch true);
+            }
+        }{ .gpa = b.gpa, .publisher = &publisher, .out = &primed, .lean = lean });
 
         try b.measure("json.windows_reply", n, 1, struct {
             gpa: std.mem.Allocator,

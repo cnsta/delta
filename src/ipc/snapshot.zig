@@ -30,7 +30,7 @@ pub fn build(arena: Allocator) !State {
     };
 }
 
-fn windows(arena: Allocator) ![]const protocol.Window {
+pub fn windows(arena: Allocator) ![]const protocol.Window {
     var out: std.ArrayList(protocol.Window) = .empty;
 
     var it = wm.windows.iterator(.forward);
@@ -142,7 +142,7 @@ fn presentationName(hint: river.OutputV1.PresentationMode) []const u8 {
     };
 }
 
-fn workspaces(arena: Allocator) ![]const protocol.Workspace {
+pub fn workspaces(arena: Allocator) ![]const protocol.Workspace {
     var out: std.ArrayList(protocol.Workspace) = .empty;
 
     var it = wm.workspaces.iterator(.forward);
@@ -159,7 +159,7 @@ fn workspaces(arena: Allocator) ![]const protocol.Workspace {
     return out.items;
 }
 
-fn outputs(arena: Allocator) ![]const protocol.Output {
+pub fn outputs(arena: Allocator) ![]const protocol.Output {
     var out: std.ArrayList(protocol.Output) = .empty;
 
     var it = wm.outputs.iterator(.forward);
