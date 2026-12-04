@@ -48,6 +48,11 @@
         // },
         .focus_follows_pointer = true,
         .focus_new_windows = true,
+        // send_to_workspace also switches to that workspace.
+        .follow_sent_windows = false,
+        // Pixels a super+drag must travel before it moves the window, so a
+        // plain super+click doesn't nudge it.
+        .drag_threshold = 10,
         // focus_workspace on the workspace you're on goes back to the
         // previous one.
         .workspace_back_and_forth = false,
@@ -99,6 +104,8 @@
         .enabled = true,
         .duration = 175,
         .fade_duration = 250,
+        // New windows fade in from this colour.
+        .fade_color = 0x282828,
         .curve = .ease_out,
     },
 
@@ -143,6 +150,15 @@
         .{ .mods = .{.mod}, .keys = .{ "j", "Down" }, .action = .{ .focus_direction = .down } },
         .{ .mods = .{.mod}, .keys = .{ "k", "Up" }, .action = .{ .focus_direction = .up } },
         .{ .mods = .{.mod}, .keys = .{ "l", "Right" }, .action = .{ .focus_direction = .right } },
+        // Swap the focused tile with its neighbour that way (tiles only).
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "h", "Left" }, .action = .{ .move_direction = .left } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "j", "Down" }, .action = .{ .move_direction = .down } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "k", "Up" }, .action = .{ .move_direction = .up } },
+        .{ .mods = .{ .mod, .shift }, .keys = .{ "l", "Right" }, .action = .{ .move_direction = .right } },
+        // Focus the workspace's least recently raised window; repeat to cycle.
+        .{ .mods = .{.mod}, .keys = .{"n"}, .action = .focus_next },
+        // Flip the focused tile's split (side by side <-> stacked) and pin it.
+        .{ .mods = .{.mod}, .keys = .{"v"}, .action = .toggle_split },
 
         // The following four binds only make sense on layouts where plus and minus aren't shifted keys.
         .{ .mods = .{.mod}, .keys = .{ "plus", "KP_Add" }, .action = .{ .resize = .grow_width } },

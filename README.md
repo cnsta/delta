@@ -15,25 +15,32 @@ stable. Expect the config format to change, and things to break; I do this on my
 spare time as a hobby. Contributions are appreciated, but perhaps forking the
 code and building something for yourself is more advisible.
 
-**Works:** bsp-ish tiling with drag-to-tile (a preview shows where a dragged
-tile lands), workspaces (next/previous, back-and-forth), a global scratchpad
-(super+Tab shows it, super+shift+s sends a window in or back), dropdown apps
-(`toggle_app`), sticky floats, floating windows, fullscreen, keyboard and
-pointer resize, directional focus that remembers where you came from,
-`focus_last`, key repeat, keymaps (xkb layout, variant and options, with
+**Works:** dwindle tiling (a binary tree: a new window splits the focused or
+hovered tile on the pointer's side, splits follow the tile's shape unless you
+flip one with `toggle_split`), drag-to-tile (a preview shows where a dragged
+tile lands), workspaces (next/previous, back-and-forth; picking one shown on
+another monitor swaps the two), a global scratchpad (super+Tab shows it,
+super+shift+s sends a window in or back), dropdown apps (`toggle_app`), sticky
+floats, floating windows, fullscreen, keyboard and pointer resize, directional
+focus that remembers where you came from, `focus_last`, gaps and borders that
+can stop at screen edges (`.border.style = .between`, `.gaps.bar`), server-side
+decorations, key repeat, keymaps (xkb layout, variant and options, with
 per-device overrides), pointer acceleration (flat, adaptive, or a custom
 maccel-style curve), touchpad settings, cursor theme, pointer warping, layer
 shell (bars, launchers, lock screens), window rules, live config reload, an IPC
 with a CLI (`delctl`, which can also trigger any keybinding action), multi-seat,
-basic animations.
+animations (slides, fades) paced to the monitor's refresh rate.
 
-**Missing:** Multi-seat is untested with more than one real seat, touchpad
-settings are untested entirely. General hardening, optimization, and time.
+**Missing:** One layout only, the same on every workspace. No actions to focus
+or send to another output, and a workspace on an unplugged monitor stays there
+(super+N still reaches it). Multi-seat is untested with more than one real seat,
+touchpad settings are untested entirely. River draws only textures and
+rectangles, so no blur or rounded corners. General hardening and time.
 
 **Notes:** I have only tested this on NixOS and I have no immediate plans to
 change this fact. The flake's `lib.withDelta` adds a delta backend to
 [ashell](https://github.com/MalpenZibo/ashell), which enables its workspace
-widget. The module also packages [levee](https://github.com/cnsta/levee), a
+widget. The module also packages [levee](https://git.cnst.dev/cnst/levee), a
 small session locker.
 
 **Disclaimer:** What you read below might not be completely up to date.
@@ -86,6 +93,16 @@ off with wlopm once its fade is black. `programs.river-delta.sessionScript` is
 the entry point to hand to greetd directly, rather than scraping `Exec=` out of
 a desktop entry.
 
+A system switch never restarts a running session (it would kill the terminal
+running the switch). It keeps the old river and delta until you log out, and
+`notifyOnUpdate` (on by default) sends a notification when an update is waiting.
+
+### Without NixOS
+
+`contrib/systemd/` has the same session by hand: the user unit, river's init
+script, a `river-delta-session` entry point for greetd or a display manager, and
+a desktop entry. Install paths are at the top of `river-delta.service`.
+
 The config file is not generated. Write `~/.config/delta/config.zon` by hand,
 delta reloads it when you save.
 
@@ -124,6 +141,9 @@ options, everything has a default and anything omitted keeps it.
 Pointer, touchpad and cursor settings also live under `.input`; see
 `example-config.zon`. Without `.keyboard`, delta leaves the keymap alone.
 
+Without `.bindings`, delta uses built-in bindings that launch my own programs
+(alacritty, fuzzel, zen, levee, ...), so you'll want your own.
+
 Rules can also set floating `.size`/`.position` (fractions or pixels), the
 `.output` to open on, `.border = false`, `.scratchpad = true` and `.sticky`; see
 `example-config.zon`.
@@ -149,13 +169,15 @@ and field errors for free, and it generates cleanly from Nix.
 `delctl` queries and drives a running delta over its IPC socket:
 
 ```
-delctl windows                      # also: outputs, workspaces, layers, focused, watch
+delctl windows                      # also: outputs, workspaces, layers, focused, version, watch
 delctl action focus_workspace 3
 delctl action spawn foot -e htop
 delctl action                       # list every action and its arguments
+delctl stats                        # manage/render timings and counters; --reset zeroes them
 ```
 
-`--json` prints delta's raw reply instead of a table.
+`--json` prints delta's raw reply instead of a table. Shell completions for
+bash, fish and zsh are in `contrib/completion/`.
 
 ## Design
 
