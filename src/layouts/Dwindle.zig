@@ -450,15 +450,34 @@ fn scale(extent: i32, ratio: f32) i32 {
 pub fn resize(layout: *Dwindle, window: *Window, dx: i32, dy: i32) void {
     if (!layout.contains(window)) return;
     if (dx != 0) {
-        if (nearest(window, .vertical)) |branch| {
-            applyRatio(branch, ratioDelta(dx, branch.rect.width));
+        if (nearestSide(window, .vertical)) |side| {
+            applyRatio(side.branch, ratioDelta(side.grow(dx), side.branch.rect.width));
         }
     }
     if (dy != 0) {
-        if (nearest(window, .horizontal)) |branch| {
-            applyRatio(branch, ratioDelta(dy, branch.rect.height));
+        if (nearestSide(window, .horizontal)) |side| {
+            applyRatio(side.branch, ratioDelta(side.grow(dy), side.branch.rect.height));
         }
     }
+}
+
+const Side = struct {
+    branch: *Branch,
+    /// Which child subtree holds the window.
+    index: u1,
+
+    /// The ratio change (in pixels) that grows that child by `pixels`.
+    fn grow(side: Side, pixels: i32) i32 {
+        return if (side.index == 0) pixels else -pixels;
+    }
+};
+
+fn nearestSide(window: *Window, want: Split) ?Side {
+    var node: Node = .{ .window = window };
+    while (parentOf(node)) |b| : (node = .{ .branch = b }) {
+        if (b.split == want) return .{ .branch = b, .index = indexOf(b, node) };
+    }
+    return null;
 }
 
 pub fn resizeEdge(layout: *Dwindle, window: *Window, dx: i32, dy: i32, edges: rules.Edges) void {
@@ -817,7 +836,7 @@ test "escapeDirection: blocked on its own axis falls back to the cross-axis ance
     try std.testing.expectEqual(geom.Direction.down, layout.escapeDirection(&bottom, .{ .top = true }).?);
 }
 
-test "resize: dragging right always grows the left/top child and shrinks the right/bottom one" {
+test "resize: grow enlarges the window from either side of the split" {
     var layout: Dwindle = .{};
     rules.useDefaultConfig();
 
@@ -835,20 +854,20 @@ test "resize: dragging right always grows the left/top child and shrinks the rig
     attach(&left, &root, &layout);
     attach(&right, &root, &layout);
 
-    layout.resize(&left, 100, 0);
+    layout.resize(&left, 100, 0); // left grows
     try std.testing.expect(root.ratio > 0.5);
 
     root.ratio = 0.5;
-    layout.resize(&right, 100, 0);
+    layout.resize(&right, 100, 0); // right grows: the split moves left
+    try std.testing.expect(root.ratio < 0.5);
+
+    root.ratio = 0.5;
+    layout.resize(&left, -100, 0); // left shrinks
+    try std.testing.expect(root.ratio < 0.5);
+
+    root.ratio = 0.5;
+    layout.resize(&right, -100, 0); // right shrinks: the split moves right
     try std.testing.expect(root.ratio > 0.5);
-
-    root.ratio = 0.5;
-    layout.resize(&left, -100, 0);
-    try std.testing.expect(root.ratio < 0.5);
-
-    root.ratio = 0.5;
-    layout.resize(&right, -100, 0);
-    try std.testing.expect(root.ratio < 0.5);
 }
 
 test "resizeEdge moves the split on the dragged side" {
