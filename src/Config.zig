@@ -912,7 +912,7 @@ test "bindings parse and resolve their keysyms" {
     var loaded = (try parse(gpa,
         \\.{
         \\    .bindings = .{
-        \\        .{ .mods = .{.super}, .keys = .{"Return"}, .action = .{ .spawn = .{"ghostty"} } },
+        \\        .{ .mods = .{.super}, .keys = .{"Return"}, .action = .{ .spawn = .{"alacritty"} } },
         \\        .{ .mods = .{ .super, .shift }, .keys = .{"q"}, .action = .close },
         \\        .{ .keys = .{"F1"}, .action = .toggle_float },
         \\    },
@@ -1063,7 +1063,7 @@ test "a config with strings survives being freed" {
     var loaded = (try parse(gpa,
         \\.{
         \\    .on_error = .{ "notify-send", "delta" },
-        \\    .bindings = .{ .{ .keys = .{"Return"}, .action = .{ .spawn = .{"ghostty"} } } },
+        \\    .bindings = .{ .{ .keys = .{"Return"}, .action = .{ .spawn = .{"alacritty"} } } },
         \\}
     , &report)).?;
     loaded.deinit();

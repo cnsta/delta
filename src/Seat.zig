@@ -976,12 +976,12 @@ fn setupDefaultKeyBindings(seat: *Seat) void {
     const mod = modifiers(&.{.mod});
     const mod_shift = modifiers(&.{ .mod, .shift });
 
-    XkbBinding.create(seat, mod, .t, .{ .spawn = &.{"ghostty"} });
+    XkbBinding.create(seat, mod, .t, .{ .spawn = &.{"alacritty"} });
     XkbBinding.create(seat, mod, .space, .{ .spawn = &.{"fuzzel"} });
     XkbBinding.create(seat, mod, .w, .{ .spawn = &.{"zen"} });
     XkbBinding.create(seat, mod_shift, .w, .{ .spawn = &.{ "zen", "--private-window" } });
     XkbBinding.create(seat, mod, .e, .{ .spawn = &.{"nautilus"} });
-    XkbBinding.create(seat, mod_shift, .l, .{ .spawn = &.{"waylock"} });
+    XkbBinding.create(seat, mod_shift, .l, .{ .spawn = &.{"levee"} });
     XkbBinding.create(seat, mod, .i, .{ .spawn = &.{"byt"} });
 
     XkbBinding.create(seat, mod, .q, .close);

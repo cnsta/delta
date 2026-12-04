@@ -35,8 +35,8 @@ test "replace reports only real changes" {
 
     try std.testing.expect(!try replace(gpa, &owned, "firefox"));
 
-    try std.testing.expect(try replace(gpa, &owned, "ghostty"));
-    try std.testing.expectEqualStrings("ghostty", owned.?);
+    try std.testing.expect(try replace(gpa, &owned, "alacritty"));
+    try std.testing.expectEqualStrings("alacritty", owned.?);
 
     try std.testing.expect(try replace(gpa, &owned, null));
     try std.testing.expect(owned == null);

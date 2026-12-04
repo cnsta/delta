@@ -518,7 +518,7 @@ in {
     extraPackages = mkOption {
       type = types.listOf types.package;
       default = [];
-      example = lib.literalExpression "with pkgs; [ fuzzel ghostty ]";
+      example = lib.literalExpression "with pkgs; [ fuzzel alacritty ]";
       description = "Extra packages to install system-wide alongside river.";
     };
 
