@@ -818,13 +818,20 @@ pub fn resizeStep(seat: *Seat, how: Action.Resize) void {
 // -- pointer operations ------------------------------------------------
 
 pub fn startPointerMove(seat: *Seat) void {
-    const window = seat.hovered orelse return;
+    const window = seat.pointerWindow() orelse return;
     seat.pointerMove(window);
 }
 
 pub fn startPointerResize(seat: *Seat) void {
-    const window = seat.hovered orelse return;
+    const window = seat.pointerWindow() orelse return;
     seat.pointerResize(window, null);
+}
+
+fn pointerWindow(seat: *Seat) ?*Window {
+    if (seat.hovered) |window| return window;
+    if (!seat.pointer_known) return null;
+    const output = Output.at(seat.pointer) orelse return null;
+    return output.activeWorkspace().windowAt(seat.pointer);
 }
 
 pub fn pointerMove(seat: *Seat, window: *Window) void {
