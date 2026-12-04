@@ -397,14 +397,30 @@ fn beginFade(window: *Window) void {
         return;
     }
 
-    window.fade = Overlay.create(window) orelse return;
     window.pending_fade = false;
+    window.fade = Overlay.create(window) orelse return;
 
     window.fade_alpha = .{ .moving = .{
         .from = 1,
         .to = 0,
         .start = wm.instant(),
     } };
+}
+
+pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
+    var newest: ?animation.Instant = null;
+    const starts = [_]?animation.Instant{
+        window.motion.startedAt(),
+        window.desktop_offset.startedAt(),
+        window.drop_alpha.startedAt(),
+        window.border_focus.startedAt(),
+        if (window.fade != null) window.fade_alpha.startedAt() else null,
+    };
+    for (starts) |start| {
+        const s = start orelse continue;
+        if (newest == null or s.since(newest.?) > 0) newest = s;
+    }
+    return newest;
 }
 
 pub fn animating(window: *const Window) bool {
