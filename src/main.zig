@@ -76,7 +76,8 @@ test {
     _ = @import("util/stats.zig");
     _ = @import("util/string.zig");
     _ = @import("util/syscall.zig");
-    _ = @import("layouts/Eddy.zig");
+    _ = @import("layouts/Dwindle.zig");
+    _ = @import("layouts/layout.zig");
     _ = @import("layouts/rules.zig");
     _ = @import("ipc/Publisher.zig");
     _ = @import("ipc/Server.zig");

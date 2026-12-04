@@ -13,7 +13,7 @@ const string = @import("util/string.zig");
 const animation = @import("util/animation.zig");
 const seatpick = @import("util/seatpick.zig");
 
-const Eddy = @import("layouts/Eddy.zig");
+const layouts = @import("layouts/layout.zig");
 const rules = @import("layouts/rules.zig");
 
 const Config = @import("Config.zig");
@@ -43,7 +43,7 @@ width: i32 = 0,
 height: i32 = 0,
 
 slot: geom.Rect = geom.Rect.zero,
-branch: ?*Eddy.Branch = null,
+tile: layouts.Tile = .none,
 limits: rules.Limits = .{},
 
 placed: ?geom.Point = null,
@@ -282,7 +282,11 @@ pub fn syncPosition(window: *Window) void {
     const home = ws.output orelse ws.last_output;
     const sliding = home != null and
         (origin.x != home.?.x or origin.y != home.?.y or !desktop.eql(geom.Point.zero));
-    window.syncClip(if (sliding) home.?.rect().translate(-at.x, -at.y) else geom.Rect.zero);
+    // A layout that keeps tiles partly off-screen at rest (scrolling) needs
+    // the clip without a slide too.
+    const offscreen = !window.float and ws.layout.clipsAtRest();
+    const clip = (sliding or offscreen) and home != null and window.spillsOntoOtherOutput(at, home.?);
+    window.syncClip(if (clip) home.?.rect().translate(-at.x, -at.y) else geom.Rect.zero);
 
     if (window.placed) |last| {
         if (last.eql(at)) return;
@@ -290,6 +294,23 @@ pub fn syncPosition(window: *Window) void {
 
     window.node.setPosition(at.x, at.y);
     window.placed = at;
+}
+
+fn spillsOntoOtherOutput(window: *const Window, at: geom.Point, home: *const Output) bool {
+    const border = rules.borderWidth();
+    const extent: geom.Rect = .{
+        .x = at.x - border,
+        .y = at.y - border,
+        .width = @max(window.width, window.slot.width) + 2 * border,
+        .height = @max(window.height, window.slot.height) + 2 * border,
+    };
+
+    var it = wm.outputs.iterator(.forward);
+    while (it.next()) |output| {
+        if (output == home) continue;
+        if (output.rect().intersects(extent)) return true;
+    }
+    return false;
 }
 
 fn syncClip(window: *Window, clip: geom.Rect) void {
@@ -679,7 +700,7 @@ fn escapeOffset(window: *Window) ?geom.Point {
     const output = ws.output orelse ws.last_output orelse return null;
     const blocked = output.blockedEdges();
     const box = if (window.slot.width > 0) window.slot else window.float_box;
-    const escape = if (!window.float) Eddy.escapeDirection(window, blocked) else null;
+    const escape = if (!window.float) ws.layout.escapeDirection(window, blocked) else null;
 
     const dir = rules.showDesktopDirection(window.float, escape, box, output, blocked);
     const distance = rules.desktopClearance(box, dir, output);

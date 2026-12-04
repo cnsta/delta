@@ -7,7 +7,7 @@ const rules = @import("rules.zig");
 
 const Window = @import("../Window.zig");
 
-const Eddy = @This();
+const Dwindle = @This();
 
 root: ?Node = null,
 area: geom.Rect = geom.Rect.zero,
@@ -29,6 +29,23 @@ pub const Branch = struct {
     rect: geom.Rect = geom.Rect.zero,
 };
 
+/// A member window's state (`Window.tile.dwindle`): its parent branch (null
+/// for the root) and the layout it belongs to, which makes `contains` O(1).
+/// So a Dwindle with members must not be moved or copied (Workspace holds
+/// its layout in place).
+pub const Leaf = struct {
+    parent: ?*Branch = null,
+    owner: *const Dwindle,
+};
+
+/// A planned drag-to-tile drop (see `planDrop`).
+pub const Drop = struct {
+    target: *Window,
+    /// null = the middle: swap.
+    zone: ?Zone,
+    landing: geom.Rect,
+};
+
 const ratio_min = 0.05;
 const ratio_max = 0.95;
 const min_pane = 64;
@@ -36,28 +53,20 @@ const edge_fraction: f32 = 0.3;
 
 // -- queries -------------------------------------------------------------
 
-pub fn isEmpty(layout: *const Eddy) bool {
+pub fn isEmpty(layout: *const Dwindle) bool {
     return layout.root == null;
 }
 
-pub fn contains(layout: *const Eddy, window: *const Window) bool {
-    const root = layout.root orelse return false;
-
-    var branch = window.branch orelse return switch (root) {
-        .window => |w| w == window,
-        .branch => false,
-    };
-    while (branch.parent) |up| branch = up;
-
-    return switch (root) {
-        .window => false,
-        .branch => |b| b == branch,
+pub fn contains(layout: *const Dwindle, window: *const Window) bool {
+    return switch (window.tile) {
+        .dwindle => |leaf| leaf.owner == layout,
+        else => false,
     };
 }
 
 /// Calls `visit(context, window)` for every leaf, left to right.
 pub fn eachWindow(
-    layout: *const Eddy,
+    layout: *const Dwindle,
     context: anytype,
     comptime visit: fn (@TypeOf(context), *Window) void,
 ) void {
@@ -75,23 +84,23 @@ fn walk(node: Node, context: anytype, comptime visit: fn (@TypeOf(context), *Win
     }
 }
 
-pub fn windowAt(layout: *Eddy, point: geom.Point) ?*Window {
+pub fn windowAt(layout: *Dwindle, point: geom.Point) ?*Window {
     const tile = layout.tileAt(point) orelse return null;
     return tile.window;
 }
 
-pub fn leafRect(layout: *const Eddy, window: *Window) geom.Rect {
+pub fn leafRect(layout: *const Dwindle, window: *Window) geom.Rect {
     if (!layout.contains(window)) return geom.Rect.zero;
     return layout.rectOf(.{ .window = window });
 }
 
-fn rectOf(layout: *const Eddy, node: Node) geom.Rect {
+fn rectOf(layout: *const Dwindle, node: Node) geom.Rect {
     const parent = parentOf(node) orelse return layout.area;
     const halves = subdivide(layout.rectOf(.{ .branch = parent }), parent.split, parent.ratio);
     return halves[indexOf(parent, node)];
 }
 
-pub fn tileAt(layout: *Eddy, point: geom.Point) ?struct {
+pub fn tileAt(layout: *Dwindle, point: geom.Point) ?struct {
     window: *Window,
     rect: geom.Rect,
 } {
@@ -117,8 +126,8 @@ pub fn tileAt(layout: *Eddy, point: geom.Point) ?struct {
 
 // -- tree mutation -------------------------------------------------------
 
-pub fn insert(layout: *Eddy, window: *Window, near: ?*Window, cursor: ?geom.Point) void {
-    window.branch = null;
+pub fn insert(layout: *Dwindle, window: *Window, near: ?*Window, cursor: ?geom.Point) void {
+    window.tile = .{ .dwindle = .{ .owner = layout } };
 
     const root = layout.root orelse {
         layout.root = .{ .window = window };
@@ -149,7 +158,7 @@ pub fn insert(layout: *Eddy, window: *Window, near: ?*Window, cursor: ?geom.Poin
     layout.orient();
 }
 
-fn orient(layout: *Eddy) void {
+fn orient(layout: *Dwindle) void {
     const root = layout.root orelse return;
     orientNode(root, layout.area);
 }
@@ -178,8 +187,10 @@ fn splitFor(box: geom.Rect) Split {
     return if (wide) .vertical else .horizontal;
 }
 
-fn splitOnto(layout: *Eddy, window: *Window, target: *Window, split: Split, before: bool) *Branch {
-    const parent = target.branch;
+fn splitOnto(layout: *Dwindle, window: *Window, target: *Window, split: Split, before: bool) *Branch {
+    // `window` is the new leaf (fresh from insert, or removed by dropOnto).
+    window.tile = .{ .dwindle = .{ .owner = layout } };
+    const parent = branchOf(target);
     const index = if (parent) |p| indexOf(p, .{ .window = target }) else 0;
 
     const first: Node = if (before) .{ .window = window } else .{ .window = target };
@@ -203,11 +214,12 @@ fn splitOnto(layout: *Eddy, window: *Window, target: *Window, split: Split, befo
     return branch;
 }
 
-pub fn remove(layout: *Eddy, window: *Window) void {
+pub fn remove(layout: *Dwindle, window: *Window) void {
     if (!layout.contains(window)) return;
 
-    const parent = window.branch orelse {
+    const parent = branchOf(window) orelse {
         layout.root = null;
+        window.tile = .none;
         return;
     };
 
@@ -223,13 +235,14 @@ pub fn remove(layout: *Eddy, window: *Window) void {
     }
 
     wm.gpa.destroy(parent);
-    window.branch = null;
+    window.tile = .none;
 
     layout.orient();
 }
 
-pub fn toggleSplit(window: *Window) bool {
-    const branch = window.branch orelse return false;
+pub fn toggleSplit(layout: *Dwindle, window: *Window) bool {
+    if (!layout.contains(window)) return false;
+    const branch = branchOf(window) orelse return false;
 
     branch.split = switch (branch.split) {
         .vertical => .horizontal,
@@ -240,12 +253,12 @@ pub fn toggleSplit(window: *Window) bool {
     return true;
 }
 
-pub fn swap(layout: *Eddy, a: *Window, b: *Window) void {
+pub fn swap(layout: *Dwindle, a: *Window, b: *Window) void {
     if (a == b) return;
     if (!layout.contains(a) or !layout.contains(b)) return;
 
-    const pa = a.branch;
-    const pb = b.branch;
+    const pa = branchOf(a);
+    const pb = branchOf(b);
     const ia = if (pa) |p| indexOf(p, .{ .window = a }) else 0;
     const ib = if (pb) |p| indexOf(p, .{ .window = b }) else 0;
 
@@ -260,13 +273,27 @@ pub fn swap(layout: *Eddy, a: *Window, b: *Window) void {
         layout.root = .{ .window = a };
     }
 
-    a.branch = pb;
-    b.branch = pa;
+    setBranch(a, pb);
+    setBranch(b, pa);
+}
+
+/// Where dropping `window` at `point` (layout coordinates) would land it,
+/// or null when it changes nothing.
+pub fn planDrop(layout: *Dwindle, window: *Window, point: geom.Point) ?Drop {
+    if (!layout.area.contains(point)) return null;
+    const hit = layout.tileAt(point) orelse return null;
+    const zone = dropZone(hit.rect, point);
+    const landing = layout.dropLanding(window, hit.window, zone) orelse return null;
+    return .{ .target = hit.window, .zone = zone, .landing = landing };
+}
+
+pub fn drop(layout: *Dwindle, window: *Window, plan: Drop) void {
+    layout.dropOnto(window, plan.target, plan.zone);
 }
 
 /// Edge zone: split `target` and put `window` on that side. Middle (`zone`
 /// null): swap. No-op when it would rebuild the current layout.
-pub fn dropOnto(layout: *Eddy, window: *Window, target: *Window, zone: ?Zone) void {
+pub fn dropOnto(layout: *Dwindle, window: *Window, target: *Window, zone: ?Zone) void {
     if (window == target) return;
     if (!layout.contains(window) or !layout.contains(target)) return;
 
@@ -284,7 +311,7 @@ pub fn dropOnto(layout: *Eddy, window: *Window, target: *Window, zone: ?Zone) vo
 /// coordinates, or null if the drop changes nothing. Pure: it mirrors
 /// `remove` (sibling takes the parent's rect, `orient` re-derives unpinned
 /// splits) and `splitOnto` (ratio 0.5) without touching the tree.
-pub fn dropLanding(layout: *const Eddy, window: *Window, target: *Window, zone: ?Zone) ?geom.Rect {
+pub fn dropLanding(layout: *const Dwindle, window: *Window, target: *Window, zone: ?Zone) ?geom.Rect {
     if (window == target) return null;
     if (!layout.contains(window) or !layout.contains(target)) return null;
 
@@ -294,7 +321,7 @@ pub fn dropLanding(layout: *const Eddy, window: *Window, target: *Window, zone: 
     // The target's ancestors, root first.
     var path: [64]*Branch = undefined;
     var depth: usize = 0;
-    var up = target.branch;
+    var up = branchOf(target);
     while (up) |b| : (up = b.parent) {
         if (depth == path.len) return null;
         path[depth] = b;
@@ -325,8 +352,8 @@ pub fn dropLanding(layout: *const Eddy, window: *Window, target: *Window, zone: 
 
 /// `window` already sits on that side of its sibling `target`.
 fn dropUnchanged(window: *Window, target: *Window, zone: Zone) bool {
-    const parent = window.branch orelse return false;
-    if (target.branch != parent) return false;
+    const parent = branchOf(window) orelse return false;
+    if (branchOf(target) != parent) return false;
     return zone.split == parent.split and
         zone.before == (indexOf(parent, .{ .window = window }) == 0);
 }
@@ -374,7 +401,7 @@ pub const Zone = struct {
 // -- arrangement ---------------------------------------------------------
 
 /// `bar`: output edges with an exclusive layer, for `.between` borders.
-pub fn arrange(layout: *Eddy, area: geom.Rect, bar: geom.Edges) void {
+pub fn arrange(layout: *Dwindle, area: geom.Rect, bar: geom.Edges) void {
     const resized = !area.size().eql(layout.area.size());
     layout.area = area;
     if (resized) layout.orient();
@@ -420,7 +447,8 @@ fn scale(extent: i32, ratio: f32) i32 {
 
 // -- resizing ------------------------------------------------------------
 
-pub fn resize(window: *Window, dx: i32, dy: i32) void {
+pub fn resize(layout: *Dwindle, window: *Window, dx: i32, dy: i32) void {
+    if (!layout.contains(window)) return;
     if (dx != 0) {
         if (nearest(window, .vertical)) |branch| {
             applyRatio(branch, ratioDelta(dx, branch.rect.width));
@@ -433,7 +461,8 @@ pub fn resize(window: *Window, dx: i32, dy: i32) void {
     }
 }
 
-pub fn resizeEdge(window: *Window, dx: i32, dy: i32, edges: rules.Edges) void {
+pub fn resizeEdge(layout: *Dwindle, window: *Window, dx: i32, dy: i32, edges: rules.Edges) void {
+    if (!layout.contains(window)) return;
     if (dx != 0) {
         const side: ?u1 = if (edges.left) 1 else if (edges.right) 0 else null;
         if (splitBeside(window, .vertical, side) orelse nearest(window, .vertical)) |branch| {
@@ -509,8 +538,9 @@ fn nearest(window: *Window, want: Split) ?*Branch {
     return null;
 }
 
-pub fn escapeDirection(window: *Window, blocked: geom.Edges) ?geom.Direction {
-    const branch = window.branch orelse return null;
+pub fn escapeDirection(layout: *Dwindle, window: *Window, blocked: geom.Edges) ?geom.Direction {
+    if (!layout.contains(window)) return null;
+    const branch = branchOf(window) orelse return null;
 
     const natural = sideDirection(branch.split, indexOf(branch, .{ .window = window }));
     if (!blocked.blocks(natural)) return natural;
@@ -544,14 +574,26 @@ fn firstWindow(node: Node) *Window {
 
 fn parentOf(node: Node) ?*Branch {
     return switch (node) {
-        .window => |w| w.branch,
+        .window => |w| branchOf(w),
         .branch => |b| b.parent,
     };
 }
 
+fn branchOf(window: *const Window) ?*Branch {
+    return switch (window.tile) {
+        .dwindle => |leaf| leaf.parent,
+        else => null,
+    };
+}
+
+/// Only for members: membership is set by `insert` and cleared by `remove`.
+fn setBranch(window: *Window, parent: ?*Branch) void {
+    window.tile.dwindle.parent = parent;
+}
+
 fn setParent(node: Node, parent: ?*Branch) void {
     switch (node) {
-        .window => |w| w.branch = parent,
+        .window => |w| setBranch(w, parent),
         .branch => |b| b.parent = parent,
     }
 }
@@ -606,13 +648,13 @@ test "subdivide halves never both contain the shared edge" {
 test "an insert into an unarranged layout splits vertically" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a: Window = undefined;
     var b: Window = undefined;
 
-    a.branch = null;
+    a.tile = .none;
     a.slot = geom.Rect.zero;
-    b.branch = null;
+    b.tile = .none;
     b.slot = geom.Rect.zero;
 
     layout.insert(&a, null, null);
@@ -628,13 +670,13 @@ test "dropping on an edge changes the split, dropping in the middle swaps" {
 
     const area: geom.Rect = .{ .x = 0, .y = 0, .width = 1000, .height = 500 };
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a: Window = undefined;
     var b: Window = undefined;
 
-    a.branch = null;
+    a.tile = .none;
     a.slot = geom.Rect.zero;
-    b.branch = null;
+    b.tile = .none;
     b.slot = geom.Rect.zero;
 
     layout.insert(&a, null, null);
@@ -671,13 +713,13 @@ test "dropZone treats the middle as neutral" {
 test "toggleSplit flips the branch holding the window" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a: Window = undefined;
     var b: Window = undefined;
 
-    a.branch = null;
+    a.tile = .none;
     a.slot = geom.Rect.zero;
-    b.branch = null;
+    b.tile = .none;
     b.slot = geom.Rect.zero;
 
     layout.insert(&a, null, null);
@@ -686,27 +728,28 @@ test "toggleSplit flips the branch holding the window" {
 
     const before = layout.root.?.branch.split;
 
-    try std.testing.expect(toggleSplit(&b));
+    try std.testing.expect(layout.toggleSplit(&b));
     try std.testing.expect(layout.root.?.branch.split != before);
 
-    try std.testing.expect(toggleSplit(&b));
+    try std.testing.expect(layout.toggleSplit(&b));
     try std.testing.expectEqual(before, layout.root.?.branch.split);
 }
 
 test "toggleSplit on a lone window does nothing" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a: Window = undefined;
-    a.branch = null;
+    a.tile = .none;
     a.slot = geom.Rect.zero;
 
     layout.insert(&a, null, null);
 
-    try std.testing.expect(!toggleSplit(&a));
+    try std.testing.expect(!layout.toggleSplit(&a));
 }
 
 test "escapeDirection: side-by-side windows escape away from each other" {
+    var layout: Dwindle = .{};
     var a: Window = undefined;
     var b: Window = undefined;
 
@@ -715,14 +758,15 @@ test "escapeDirection: side-by-side windows escape away from each other" {
         .children = .{ .{ .window = &a }, .{ .window = &b } },
         .split = .vertical,
     };
-    a.branch = &root;
-    b.branch = &root;
+    attach(&a, &root, &layout);
+    attach(&b, &root, &layout);
 
-    try std.testing.expectEqual(geom.Direction.left, escapeDirection(&a, .{}).?);
-    try std.testing.expectEqual(geom.Direction.right, escapeDirection(&b, .{}).?);
+    try std.testing.expectEqual(geom.Direction.left, layout.escapeDirection(&a, .{}).?);
+    try std.testing.expectEqual(geom.Direction.right, layout.escapeDirection(&b, .{}).?);
 }
 
 test "escapeDirection: a lone window blocked on its only axis has no escape" {
+    var layout: Dwindle = .{};
     var a: Window = undefined;
     var b: Window = undefined;
 
@@ -731,12 +775,13 @@ test "escapeDirection: a lone window blocked on its only axis has no escape" {
         .children = .{ .{ .window = &a }, .{ .window = &b } },
         .split = .vertical,
     };
-    a.branch = &root;
+    attach(&a, &root, &layout);
 
-    try std.testing.expectEqual(@as(?geom.Direction, null), escapeDirection(&a, .{ .left = true }));
+    try std.testing.expectEqual(@as(?geom.Direction, null), layout.escapeDirection(&a, .{ .left = true }));
 }
 
 test "escapeDirection: blocked on its own axis falls back to the cross-axis ancestor" {
+    var layout: Dwindle = .{};
     var large: Window = undefined;
     var top: Window = undefined;
     var bottom: Window = undefined;
@@ -753,26 +798,27 @@ test "escapeDirection: blocked on its own axis falls back to the cross-axis ance
     };
     stack.parent = &root;
 
-    large.branch = &root;
-    top.branch = &stack;
-    bottom.branch = &stack;
+    attach(&large, &root, &layout);
+    attach(&top, &stack, &layout);
+    attach(&bottom, &stack, &layout);
 
     // the large windows natural escape is left, away from the stack.
-    try std.testing.expectEqual(geom.Direction.left, escapeDirection(&large, .{}).?);
+    try std.testing.expectEqual(geom.Direction.left, layout.escapeDirection(&large, .{}).?);
 
     // with no bar in the way, the stack splits away from each other.
-    try std.testing.expectEqual(geom.Direction.up, escapeDirection(&top, .{}).?);
-    try std.testing.expectEqual(geom.Direction.down, escapeDirection(&bottom, .{}).?);
+    try std.testing.expectEqual(geom.Direction.up, layout.escapeDirection(&top, .{}).?);
+    try std.testing.expectEqual(geom.Direction.down, layout.escapeDirection(&bottom, .{}).?);
 
     // a bar at the top blocks the top window's natural "up" escape, so it
     // falls back to the root branch's vertical axis, away from `large`.
-    try std.testing.expectEqual(geom.Direction.right, escapeDirection(&top, .{ .top = true }).?);
+    try std.testing.expectEqual(geom.Direction.right, layout.escapeDirection(&top, .{ .top = true }).?);
 
     // the bottom window is unaffected by a top bar.
-    try std.testing.expectEqual(geom.Direction.down, escapeDirection(&bottom, .{ .top = true }).?);
+    try std.testing.expectEqual(geom.Direction.down, layout.escapeDirection(&bottom, .{ .top = true }).?);
 }
 
 test "resize: dragging right always grows the left/top child and shrinks the right/bottom one" {
+    var layout: Dwindle = .{};
     rules.useDefaultConfig();
 
     var left: Window = undefined;
@@ -786,26 +832,27 @@ test "resize: dragging right always grows the left/top child and shrinks the rig
         .split = .vertical,
         .rect = .{ .x = 0, .y = 0, .width = 1000, .height = 500 },
     };
-    left.branch = &root;
-    right.branch = &root;
+    attach(&left, &root, &layout);
+    attach(&right, &root, &layout);
 
-    resize(&left, 100, 0);
+    layout.resize(&left, 100, 0);
     try std.testing.expect(root.ratio > 0.5);
 
     root.ratio = 0.5;
-    resize(&right, 100, 0);
+    layout.resize(&right, 100, 0);
     try std.testing.expect(root.ratio > 0.5);
 
     root.ratio = 0.5;
-    resize(&left, -100, 0);
+    layout.resize(&left, -100, 0);
     try std.testing.expect(root.ratio < 0.5);
 
     root.ratio = 0.5;
-    resize(&right, -100, 0);
+    layout.resize(&right, -100, 0);
     try std.testing.expect(root.ratio < 0.5);
 }
 
 test "resizeEdge moves the split on the dragged side" {
+    var layout: Dwindle = .{};
     rules.useDefaultConfig();
 
     var a = testWindow();
@@ -826,42 +873,42 @@ test "resizeEdge moves the split on the dragged side" {
         .rect = .{ .x = 0, .y = 0, .width = 1000, .height = 500 },
     };
     inner.parent = &root;
-    a.branch = &root;
-    b.branch = &inner;
-    c.branch = &inner;
+    attach(&a, &root, &layout);
+    attach(&b, &inner, &layout);
+    attach(&c, &inner, &layout);
 
     // b's left edge is the root split: dragging it left moves that split left.
-    resizeEdge(&b, -100, 0, .{ .left = true, .top = true });
+    layout.resizeEdge(&b, -100, 0, .{ .left = true, .top = true });
     try std.testing.expect(root.ratio < 0.5);
     try std.testing.expectEqual(@as(f32, 0.5), inner.ratio);
 
     root.ratio = 0.5;
     // b's right edge is the inner split.
-    resizeEdge(&b, 100, 0, .{ .right = true, .top = true });
+    layout.resizeEdge(&b, 100, 0, .{ .right = true, .top = true });
     try std.testing.expect(inner.ratio > 0.5);
     try std.testing.expectEqual(@as(f32, 0.5), root.ratio);
 
     inner.ratio = 0.5;
     // a has nothing on its left, so its nearest split moves instead.
-    resizeEdge(&a, 100, 0, .{ .left = true, .bottom = true });
+    layout.resizeEdge(&a, 100, 0, .{ .left = true, .bottom = true });
     try std.testing.expect(root.ratio > 0.5);
 
     root.ratio = 0.5;
     // no horizontal split anywhere: vertical motion is ignored.
-    resizeEdge(&c, 0, 100, .{ .left = true, .bottom = true });
+    layout.resizeEdge(&c, 0, 100, .{ .left = true, .bottom = true });
     try std.testing.expectEqual(@as(f32, 0.5), root.ratio);
     try std.testing.expectEqual(@as(f32, 0.5), inner.ratio);
 }
 
 fn testWindow() Window {
     var w: Window = undefined;
-    w.branch = null;
+    w.tile = .none;
     w.slot = geom.Rect.zero;
     w.limits = .{};
     return w;
 }
 
-fn testFree(layout: *Eddy) void {
+fn testFree(layout: *Dwindle) void {
     while (layout.root) |root| switch (root) {
         .window => |w| layout.remove(w),
         .branch => |b| layout.remove(firstWindow(.{ .branch = b })),
@@ -872,7 +919,7 @@ fn countLeaf(count: *usize, _: *Window) void {
     count.* += 1;
 }
 
-fn leafCount(layout: *const Eddy) usize {
+fn leafCount(layout: *const Dwindle) usize {
     var count: usize = 0;
     layout.eachWindow(&count, countLeaf);
     return count;
@@ -881,8 +928,8 @@ fn leafCount(layout: *const Eddy) usize {
 test "contains tells the root window apart from a window outside the tree" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
-    var other: Eddy = .{};
+    var layout: Dwindle = .{};
+    var other: Dwindle = .{};
     var a = testWindow();
     var b = testWindow();
     var float = testWindow();
@@ -909,7 +956,7 @@ test "contains tells the root window apart from a window outside the tree" {
 test "inserting next to a float keeps the tiled windows in the tree" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a = testWindow();
     var b = testWindow();
     var c = testWindow();
@@ -933,7 +980,7 @@ test "inserting next to a float keeps the tiled windows in the tree" {
     try std.testing.expect(layout.contains(&c));
     try std.testing.expect(layout.contains(&new));
     try std.testing.expect(!layout.contains(&float));
-    try std.testing.expect(float.branch == null);
+    try std.testing.expect(float.tile == .none);
 
     // The new leaf went under the old tree, not above a fresh root.
     try std.testing.expectEqual(old_root, layout.root.?.branch);
@@ -942,7 +989,7 @@ test "inserting next to a float keeps the tiled windows in the tree" {
 test "a lone root window stays in the tree when a float is near" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a = testWindow();
     var float = testWindow();
     var new = testWindow();
@@ -959,7 +1006,7 @@ test "a lone root window stays in the tree when a float is near" {
 test "swapping with a window outside the tree changes nothing" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a = testWindow();
     var b = testWindow();
     var float = testWindow();
@@ -976,14 +1023,14 @@ test "swapping with a window outside the tree changes nothing" {
     try std.testing.expectEqual(root, layout.root.?.branch);
     try std.testing.expectEqual(&a, root.children[0].window);
     try std.testing.expectEqual(&b, root.children[1].window);
-    try std.testing.expect(float.branch == null);
+    try std.testing.expect(float.tile == .none);
 }
 
 test "removing a window outside the tree changes nothing" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{};
-    var other: Eddy = .{};
+    var layout: Dwindle = .{};
+    var other: Dwindle = .{};
     var a = testWindow();
     var b = testWindow();
     var float = testWindow();
@@ -1009,7 +1056,7 @@ test "removing a window outside the tree changes nothing" {
 test "spawning onto a fresh tile splits it across, never three in a row" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
+    var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
     var a = testWindow();
     var b = testWindow();
     var c = testWindow();
@@ -1029,7 +1076,7 @@ test "spawning onto a fresh tile splits it across, never three in a row" {
 test "leafRect follows the tree before any arrange" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
+    var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
     var a = testWindow();
     var b = testWindow();
     var c = testWindow();
@@ -1055,7 +1102,7 @@ test "leafRect follows the tree before any arrange" {
 test "removing re-orients unpinned splits, pinned ones stay" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
+    var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 } };
     var a = testWindow();
     var b = testWindow();
     var c = testWindow();
@@ -1070,7 +1117,7 @@ test "removing re-orients unpinned splits, pinned ones stay" {
     try std.testing.expectEqual(Split.vertical, layout.root.?.branch.split);
 
     // A toggled split is the user's choice and survives the next insert.
-    try std.testing.expect(toggleSplit(&b));
+    try std.testing.expect(layout.toggleSplit(&b));
     try std.testing.expectEqual(Split.horizontal, layout.root.?.branch.split);
     layout.insert(&a, &c, null);
     try std.testing.expectEqual(Split.horizontal, layout.root.?.branch.split);
@@ -1081,7 +1128,7 @@ test "a resize never flips a split" {
     rules.useDefaultConfig();
 
     const area: geom.Rect = .{ .x = 0, .y = 0, .width = 1600, .height = 1000 };
-    var layout: Eddy = .{};
+    var layout: Dwindle = .{};
     var a = testWindow();
     var b = testWindow();
     var c = testWindow();
@@ -1096,7 +1143,7 @@ test "a resize never flips a split" {
     try std.testing.expectEqual(Split.horizontal, inner.split);
 
     // shrinking a makes [b / c] wider than tall, it stays stacked.
-    resize(&a, -500, 0);
+    layout.resize(&a, -500, 0);
     layout.arrange(area, .{});
     try std.testing.expectEqual(Split.horizontal, inner.split);
 }
@@ -1104,7 +1151,7 @@ test "a resize never flips a split" {
 test "dropping beside a sibling on its own side changes nothing" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
+    var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
     var a = testWindow();
     var b = testWindow();
 
@@ -1131,7 +1178,7 @@ test "dropping beside a sibling on its own side changes nothing" {
 test "dropLanding includes the space the dragged window leaves" {
     rules.useDefaultConfig();
 
-    var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
+    var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
     var a = testWindow();
     var b = testWindow();
 
@@ -1163,7 +1210,7 @@ test "dropLanding matches dropOnto for every pair and zone" {
         for (0..count) |from| for (0..count) |to| for (zones) |zone| {
             if (from == to) continue;
 
-            var layout: Eddy = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 900 } };
+            var layout: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1600, .height = 900 } };
             var windows: [5]Window = undefined;
             for (windows[0..count], 0..) |*w, i| {
                 w.* = testWindow();
@@ -1195,4 +1242,41 @@ test "dropLanding matches dropOnto for every pair and zone" {
             }
         };
     }
+}
+
+/// Puts a hand-built tree's leaf into `layout` (tests only).
+fn attach(window: *Window, parent: ?*Branch, layout: *const Dwindle) void {
+    window.tile = .{ .dwindle = .{ .parent = parent, .owner = layout } };
+}
+
+test "membership follows insert, swap, drop and remove, per layout" {
+    rules.useDefaultConfig();
+
+    var one: Dwindle = .{ .area = .{ .x = 0, .y = 0, .width = 1000, .height = 500 } };
+    var two: Dwindle = .{ .area = one.area };
+    var a = testWindow();
+    var b = testWindow();
+    var c = testWindow();
+
+    one.insert(&a, null, null);
+    one.insert(&b, &a, null);
+    two.insert(&c, null, null);
+
+    try std.testing.expect(one.contains(&a) and one.contains(&b) and !one.contains(&c));
+    try std.testing.expect(two.contains(&c) and !two.contains(&a));
+
+    // Operations across layouts are no-ops; within one, membership holds.
+    one.swap(&a, &c);
+    try std.testing.expect(one.contains(&a) and two.contains(&c));
+    one.swap(&a, &b);
+    one.dropOnto(&a, &b, .{ .split = .horizontal, .before = true });
+    try std.testing.expect(one.contains(&a) and one.contains(&b));
+
+    one.remove(&a);
+    try std.testing.expect(!one.contains(&a) and a.tile == .none);
+    one.remove(&c); // not a member: untouched
+    try std.testing.expect(two.contains(&c));
+
+    testFree(&one);
+    testFree(&two);
 }

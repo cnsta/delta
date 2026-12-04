@@ -14,7 +14,7 @@ const seatpick = @import("util/seatpick.zig");
 const spawn = @import("spawn.zig").spawn;
 
 const Action = @import("input/action.zig").Action;
-const Eddy = @import("layouts/Eddy.zig");
+const layouts = @import("layouts/layout.zig");
 const rules = @import("layouts/rules.zig");
 const Output = @import("Output.zig");
 const PointerBinding = @import("input/PointerBinding.zig");
@@ -148,7 +148,7 @@ pub fn forgetWindow(seat: *Seat, window: *Window) void {
         .none => {},
         .move => |*m| {
             if (m.drop) |drop| {
-                if (drop.target == window) clearDrop(m);
+                if (drop.target() == window) clearDrop(m);
             }
             if (m.window == window) {
                 clearDrop(m);
@@ -303,7 +303,7 @@ pub fn manage(seat: *Seat) void {
                     args.window.limits,
                 );
             } else {
-                Eddy.resizeEdge(args.window, dx, dy, args.edges);
+                if (args.window.workspace) |ws| ws.layout.resizeEdge(args.window, dx, dy, args.edges);
             }
 
             args.applied_dx = seat.op_dx;
@@ -382,13 +382,7 @@ pub const Op = union(enum) {
         drop: ?Drop = null,
     };
 
-    /// The tile under the pointer, the zone of it the pointer is in, and
-    /// where the dragged window lands if released (always a real change).
-    pub const Drop = struct {
-        target: *Window,
-        zone: ?Eddy.Zone,
-        landing: geom.Rect,
-    };
+    pub const Drop = layouts.Drop;
 };
 
 fn dragTiled(seat: *Seat, m: *Op.Move) void {
@@ -402,17 +396,11 @@ fn dragTiled(seat: *Seat, m: *Op.Move) void {
         .x = seat.pointer.x - origin.x,
         .y = seat.pointer.y - origin.y,
     };
-    if (!ws.layout.area.contains(point)) return clearDrop(m);
+    const plan = ws.layout.planDrop(m.window, point) orelse return clearDrop(m);
+    const landing = plan.landing();
+    m.drop = plan;
 
-    const hit = ws.layout.tileAt(point) orelse return clearDrop(m);
-    const zone = Eddy.dropZone(hit.rect, point);
-    const landing = ws.layout.dropLanding(m.window, hit.window, zone) orelse return clearDrop(m);
-
-    m.drop = .{ .target = hit.window, .zone = zone, .landing = landing };
-
-    // Drawn on the dragged window: the landing can cover its own tile, which
-    // sits above the target after the focus at op start.
-    const area = ws.layout.area;
+    const area = ws.layout.area();
     const p = rules.placeWith(landing, area, m.window.limits, output.blockedEdges(), m.window.bordered());
     m.window.showDropPreview(p.content);
 }
@@ -435,7 +423,7 @@ fn finishDrop(seat: *Seat) void {
     clearDrop(m);
 
     const ws = m.window.workspace orelse return;
-    ws.layout.dropOnto(m.window, drop.target, drop.zone);
+    ws.layout.drop(m.window, drop);
     wm.dirty = true;
     wm.ipc_dirty = true;
     seat.warpTo(m.window);
@@ -584,9 +572,8 @@ pub fn toggleSplit(seat: *Seat) void {
     if (window.fullscreen != null) return;
 
     const ws = window.workspace orelse return;
-    if (!Eddy.toggleSplit(window)) return;
+    if (!ws.layout.toggleSplit(window)) return;
 
-    _ = ws;
     wm.dirty = true;
 }
 
@@ -819,11 +806,12 @@ pub fn resizeStep(seat: *Seat, how: Action.Resize) void {
         return;
     }
 
+    const ws = window.workspace orelse return;
     switch (how) {
-        .grow_width => Eddy.resize(window, step, 0),
-        .shrink_width => Eddy.resize(window, -step, 0),
-        .grow_height => Eddy.resize(window, 0, step),
-        .shrink_height => Eddy.resize(window, 0, -step),
+        .grow_width => ws.layout.resize(window, step, 0),
+        .shrink_width => ws.layout.resize(window, -step, 0),
+        .grow_height => ws.layout.resize(window, 0, step),
+        .shrink_height => ws.layout.resize(window, 0, -step),
     }
 }
 

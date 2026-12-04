@@ -8,7 +8,7 @@ const wm = &@import("Delta.zig").instance;
 const geom = @import("util/geom.zig");
 const seatpick = @import("util/seatpick.zig");
 
-const Eddy = @import("layouts/Eddy.zig");
+const layouts = @import("layouts/layout.zig");
 const rules = @import("layouts/rules.zig");
 const animation = @import("util/animation.zig");
 
@@ -28,7 +28,7 @@ last_output: ?*Output = null,
 offset: animation.Lerp = .zero,
 
 windows: wl.list.Head(Window, .workspace_link),
-layout: Eddy = .{},
+layout: layouts.Layout = .{ .dwindle = .{} },
 
 pub const Id = u32;
 

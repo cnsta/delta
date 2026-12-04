@@ -7,7 +7,7 @@ const Publisher = @import("ipc/Publisher.zig");
 const rules = @import("layouts/rules.zig");
 
 const Config = @import("Config.zig");
-const Eddy = @import("layouts/Eddy.zig");
+const Dwindle = @import("layouts/Dwindle.zig");
 const Stats = @import("util/stats.zig");
 const Window = @import("Window.zig");
 
@@ -43,7 +43,7 @@ const Bench = struct {
         const ws = b.windows[0..n];
         for (ws) |*w| {
             w.* = undefined;
-            w.branch = null;
+            w.tile = .none;
             w.slot = geom.Rect.zero;
             w.float = true;
             w.limits = .{};
@@ -52,14 +52,13 @@ const Bench = struct {
         return ws;
     }
 
-    fn dwindle(b: *Bench, n: usize) Eddy {
-        var layout: Eddy = .{ .area = area };
+    fn dwindle(b: *Bench, layout: *Dwindle, n: usize) void {
+        layout.* = .{ .area = area };
         const ws = b.freshWindows(n);
         for (ws, 0..) |*w, i| layout.insert(w, if (i == 0) null else &ws[i - 1], null);
-        return layout;
     }
 
-    fn clear(layout: *Eddy, ws: []Window) void {
+    fn clear(layout: *Dwindle, ws: []Window) void {
         for (ws) |*w| layout.remove(w);
     }
 
@@ -101,36 +100,38 @@ const Bench = struct {
     fn runAll(b: *Bench) !void {
         for (sizes) |n| {
             if (b.quick and n > 4) break;
-            try b.eddyCases(n);
+            try b.dwindleCases(n);
             try b.jsonCases(n);
         }
         try b.placeCase();
         if (b.config_path) |path| try b.configCase(path);
     }
 
-    fn eddyCases(b: *Bench, n: usize) !void {
-        try b.measure("eddy.build+clear", n, n, struct {
+    fn dwindleCases(b: *Bench, n: usize) !void {
+        try b.measure("dwindle.build+clear", n, n, struct {
             b: *Bench,
             n: usize,
             fn run(c: @This()) void {
-                var layout = c.b.dwindle(c.n);
+                var layout: Dwindle = undefined;
+                c.b.dwindle(&layout, c.n);
                 clear(&layout, c.b.windows[0..c.n]);
             }
         }{ .b = b, .n = n });
 
-        var layout = b.dwindle(n);
+        var layout: Dwindle = undefined;
+        b.dwindle(&layout, n);
         defer clear(&layout, b.windows[0..n]);
         const ws = b.windows[0..n];
 
-        try b.measure("eddy.arrange", n, 1, struct {
-            layout: *Eddy,
+        try b.measure("dwindle.arrange", n, 1, struct {
+            layout: *Dwindle,
             fn run(c: @This()) void {
                 c.layout.arrange(area, .{});
             }
         }{ .layout = &layout });
 
-        try b.measure("eddy.contains_all", n, 1, struct {
-            layout: *Eddy,
+        try b.measure("dwindle.contains_all", n, 1, struct {
+            layout: *Dwindle,
             ws: []Window,
             fn run(c: @This()) void {
                 var hits: usize = 0;
@@ -139,16 +140,16 @@ const Bench = struct {
             }
         }{ .layout = &layout, .ws = ws });
 
-        try b.measure("eddy.leafRect_deepest", n, 64, struct {
-            layout: *Eddy,
+        try b.measure("dwindle.leafRect_deepest", n, 64, struct {
+            layout: *Dwindle,
             w: *Window,
             fn run(c: @This()) void {
                 for (0..64) |_| std.mem.doNotOptimizeAway(c.layout.leafRect(c.w));
             }
         }{ .layout = &layout, .w = &ws[n - 1] });
 
-        try b.measure("eddy.tileAt", n, 256, struct {
-            layout: *Eddy,
+        try b.measure("dwindle.tileAt", n, 256, struct {
+            layout: *Dwindle,
             fn run(c: @This()) void {
                 var prng: std.Random.DefaultPrng = .init(0xde17a);
                 const r = prng.random();
@@ -162,11 +163,11 @@ const Bench = struct {
             }
         }{ .layout = &layout });
 
-        try b.measure("eddy.dropLanding", n, n, struct {
-            layout: *Eddy,
+        try b.measure("dwindle.dropLanding", n, n, struct {
+            layout: *Dwindle,
             ws: []Window,
             fn run(c: @This()) void {
-                const zone: Eddy.Zone = .{ .split = .vertical, .before = true };
+                const zone: Dwindle.Zone = .{ .split = .vertical, .before = true };
                 for (c.ws, 0..) |*w, i| {
                     const target = &c.ws[(i + c.ws.len / 2) % c.ws.len];
                     std.mem.doNotOptimizeAway(c.layout.dropLanding(w, target, zone));

@@ -62,6 +62,12 @@ pub const Rect = struct {
     pub fn translate(r: Rect, dx: i32, dy: i32) Rect {
         return .{ .x = r.x + dx, .y = r.y + dy, .width = r.width, .height = r.height };
     }
+
+    pub fn intersects(a: Rect, b: Rect) bool {
+        if (a.width <= 0 or a.height <= 0 or b.width <= 0 or b.height <= 0) return false;
+        return a.x < b.x + b.width and b.x < a.x + a.width and
+            a.y < b.y + b.height and b.y < a.y + a.height;
+    }
 };
 
 pub const Direction = enum {
@@ -95,6 +101,15 @@ pub const Edges = struct {
         };
     }
 };
+
+test "Rect.intersects needs a shared pixel" {
+    const a: Rect = .{ .x = 0, .y = 0, .width = 100, .height = 100 };
+    try std.testing.expect(a.intersects(.{ .x = 99, .y = 99, .width = 10, .height = 10 }));
+    try std.testing.expect(!a.intersects(.{ .x = 100, .y = 0, .width = 10, .height = 10 }));
+    try std.testing.expect(!a.intersects(.{ .x = 0, .y = -10, .width = 10, .height = 10 }));
+    try std.testing.expect(!a.intersects(.{ .x = 10, .y = 10, .width = 0, .height = 10 }));
+    try std.testing.expect(a.intersects(.{ .x = -50, .y = -50, .width = 500, .height = 500 }));
+}
 
 test "Rect.contains is half-open" {
     const left: Rect = .{ .x = 0, .y = 0, .width = 10, .height = 10 };
