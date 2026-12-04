@@ -78,6 +78,7 @@ test {
     _ = @import("util/syscall.zig");
     _ = @import("layouts/Eddy.zig");
     _ = @import("layouts/rules.zig");
+    _ = @import("ipc/Publisher.zig");
     _ = @import("ipc/Server.zig");
     _ = @import("ipc/handler.zig");
     _ = @import("ipc/protocol.zig");
