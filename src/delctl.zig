@@ -327,6 +327,7 @@ fn renderStats(arena: std.mem.Allocator, w: *std.ArrayList(u8), s: protocol.Stat
     try w.print(arena, "wakeups   {d} ({d} timer), {d} manage_dirty, {d} animation frames\n", .{
         s.wakeups, s.timer_wakeups, s.manage_dirty, s.animation_frames,
     });
+    try w.print(arena, "ipc       {d} publishes, {d} events\n", .{ s.ipc_publishes, s.ipc_events });
     try w.print(arena, "allocs    {d} ({d:.1} KiB), {d:.1} KiB live\n\n", .{
         s.allocs,
         @as(f64, @floatFromInt(s.alloc_bytes)) / 1024,
