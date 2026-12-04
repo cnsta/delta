@@ -23,6 +23,8 @@ const Workspace = @import("Workspace.zig");
 const Config = @import("Config.zig");
 const Server = @import("ipc/Server.zig");
 const Overlay = @import("overlay.zig");
+const Stats = @import("util/stats.zig");
+const Instant = @import("util/animation.zig").Instant;
 
 const Delta = @This();
 
@@ -83,14 +85,17 @@ shutting_down: bool = false,
 
 dirty: bool = false,
 now: i64 = 0,
+now_ns: i64 = 0,
 hide_all: bool = false,
-next_frame: i64 = 0,
+next_frame_ns: ?i64 = null,
 animating_since: ?i64 = null,
 last_anim_report: i64 = 0,
 
 manage_count: u64 = 0,
 focus_serial: u64 = 0,
 render_count: u64 = 0,
+
+stats: Stats = .{},
 
 pub const stop_timeout_ms = 1000;
 pub const reload_debounce_ms = 50;
@@ -143,7 +148,8 @@ pub fn init(
         .scratchpad = .{ .id = 0, .link = undefined, .windows = undefined },
     };
 
-    instance.now = instance.sampleClock();
+    instance.tickClock();
+    instance.stats.reset(Stats.now(io));
     instance.outputs.init();
     instance.heads.init();
     instance.libinput_devices.init();
@@ -190,6 +196,8 @@ pub fn listener(
 
 fn manageStart(delta: *Delta) void {
     delta.manage_count += 1;
+    var lap = delta.stats.lap(delta.io);
+    defer lap.finish();
     {
         var it = list.safeIterator(Window, .link, &delta.windows);
         while (it.next()) |window| window.maybeDestroy();
@@ -202,14 +210,17 @@ fn manageStart(delta: *Delta) void {
         var it = list.safeIterator(Seat, .link, &delta.seats);
         while (it.next()) |seat| seat.maybeDestroy();
     }
+    lap.mark(.reap);
     {
         var it = list.safeIterator(Seat, .link, &delta.seats);
         while (it.next()) |seat| seat.manage();
     }
+    lap.mark(.seats);
     {
         var it = list.safeIterator(Window, .link, &delta.windows);
         while (it.next()) |window| window.manage();
     }
+    lap.mark(.windows);
     {
         var it = list.safeIterator(Workspace, .link, &delta.workspaces);
         while (it.next()) |workspace| {
@@ -223,6 +234,7 @@ fn manageStart(delta: *Delta) void {
         var it = list.safeIterator(Workspace, .link, &delta.workspaces);
         while (it.next()) |workspace| workspace.settle();
     }
+    lap.mark(.arrange);
     if (delta.locked_applied != delta.locked) {
         delta.hide_all = delta.locked;
         delta.locked_applied = delta.locked;
@@ -250,7 +262,9 @@ fn manageStart(delta: *Delta) void {
     }
 
     delta.syncLayerShellDefault();
+    lap.mark(.sync);
     delta.publish();
+    lap.mark(.publish);
     delta.obj.manageFinish();
 
     if (!delta.notified) {
@@ -314,7 +328,7 @@ fn settleScratchpad(delta: *Delta) void {
     const duration = if (delta.config.animation.enabled) delta.config.animation.duration else 0;
     var it = delta.scratchpad.windows.iterator(.forward);
     while (it.next()) |window| {
-        if (!window.desktop_offset.done(delta.millis(), duration)) return;
+        if (!window.desktop_offset.done(delta.instant(), duration)) return;
     }
 
     delta.scratchpad.output = null;
@@ -364,6 +378,10 @@ fn syncLayerShellDefault(delta: *Delta) void {
 
 fn renderStart(delta: *Delta) void {
     delta.render_count += 1;
+    const start = Stats.now(delta.io);
+    delta.stats.frame(start, delta.animating_since != null);
+    defer delta.stats.render.record(Stats.now(delta.io) -| start);
+
     var it = delta.windows.iterator(.forward);
     while (it.next()) |window| {
         window.syncPosition();
@@ -379,6 +397,9 @@ pub fn reload(delta: *Delta) void {
         log.warn("no config path, nothing to reload", .{});
         return;
     };
+
+    const start = Stats.now(delta.io);
+    defer delta.stats.reload.record(Stats.now(delta.io) -| start);
 
     var report: ?[]const u8 = null;
     defer if (report) |r| delta.gpa.free(r);
@@ -510,7 +531,8 @@ pub fn stopping(delta: *const Delta) bool {
     return delta.stop_deadline != null;
 }
 
-fn frameInterval(delta: *Delta) i64 {
+/// The fastest output refresh in mHz, 0 if none is known.
+pub fn fastestRefresh(delta: *Delta) i32 {
     var fastest: i32 = 0;
 
     var it = delta.outputs.iterator(.forward);
@@ -519,9 +541,14 @@ fn frameInterval(delta: *Delta) i64 {
         if (mode.refresh > fastest) fastest = mode.refresh;
     }
 
-    if (fastest <= 0) return 16;
+    return fastest;
+}
 
-    return @max(1, @divTrunc(1_000_000, @as(i64, fastest)));
+fn frameInterval(delta: *Delta) i64 {
+    const fastest = delta.fastestRefresh();
+    if (fastest <= 0) return @divTrunc(std.time.ns_per_s, 60);
+
+    return @max(std.time.ns_per_ms, @divTrunc(1_000 * std.time.ns_per_s, @as(i64, fastest)));
 }
 
 const Cause = union(enum) {
@@ -571,37 +598,35 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
     }
 }
 
-pub fn pollTimeout(delta: *Delta) i32 {
+/// How long the loop may sleep, in ns. null = until something happens.
+pub fn pollTimeout(delta: *Delta) ?u64 {
     var soonest: ?i64 = null;
+    const ms = std.time.ns_per_ms;
 
     var it = delta.seats.iterator(.forward);
     while (it.next()) |seat| {
         const deadline = seat.repeatDeadline() orelse continue;
-        if (soonest == null or deadline < soonest.?) soonest = deadline;
+        soonest = earliest(soonest, deadline * ms);
     }
 
-    if (delta.stop_deadline) |deadline| {
-        if (soonest == null or deadline < soonest.?) soonest = deadline;
-    }
-
-    if (delta.reload_deadline) |deadline| {
-        if (soonest == null or deadline < soonest.?) soonest = deadline;
-    }
+    if (delta.stop_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
+    if (delta.reload_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
 
     if (delta.server) |*server| {
-        if (server.deadline(delta.now)) |deadline| {
-            if (soonest == null or deadline < soonest.?) soonest = deadline;
-        }
+        if (server.deadline(delta.now)) |deadline| soonest = earliest(soonest, deadline * ms);
     }
 
     if (delta.animating()) {
-        const next = @max(delta.next_frame, delta.now);
-        if (soonest == null or next < soonest.?) soonest = next;
+        soonest = earliest(soonest, @max(delta.next_frame_ns orelse delta.now_ns, delta.now_ns));
     }
 
-    const at = soonest orelse return -1;
+    const at = soonest orelse return null;
 
-    return @intCast(@max(0, at - delta.sampleClock()));
+    return @intCast(@max(0, at - delta.sampleNanos()));
+}
+
+fn earliest(a: ?i64, b: i64) i64 {
+    return if (a) |x| @min(x, b) else b;
 }
 
 pub fn tick(delta: *Delta) void {
@@ -628,25 +653,50 @@ pub fn tick(delta: *Delta) void {
     const cause = delta.animationCause();
     if (cause != .none) {
         delta.reportStuckAnimation(cause, delta.now);
-        if (delta.now >= delta.next_frame) {
-            delta.next_frame = delta.now + delta.frameInterval();
+        const due = delta.next_frame_ns orelse delta.now_ns;
+        if (delta.now_ns >= due) {
+            delta.next_frame_ns = nextFrame(due, delta.now_ns, delta.frameInterval());
             delta.dirty = true;
+            delta.stats.animation_frames += 1;
         }
     } else {
         if (delta.animating_since != null) delta.dirty = true;
-        delta.next_frame = 0;
+        delta.next_frame_ns = null;
         delta.animating_since = null;
     }
 }
 
-fn sampleClock(delta: *const Delta) i64 {
-    return std.Io.Clock.now(.awake, delta.io).toMilliseconds();
+fn nextFrame(due: i64, now: i64, interval: i64) i64 {
+    const next = due + interval;
+    return if (next > now) next else now + interval;
+}
+
+fn sampleNanos(delta: *const Delta) i64 {
+    return @intCast(std.Io.Clock.now(.awake, delta.io).toNanoseconds());
 }
 
 pub fn tickClock(delta: *Delta) void {
-    delta.now = delta.sampleClock();
+    delta.now_ns = delta.sampleNanos();
+    delta.now = @divTrunc(delta.now_ns, std.time.ns_per_ms);
 }
 
 pub fn millis(delta: *const Delta) i64 {
     return delta.now;
+}
+
+pub fn instant(delta: *const Delta) Instant {
+    return .fromMicros(@divTrunc(delta.now_ns, std.time.ns_per_us));
+}
+
+test "frames stay on the refresh schedule despite wakeup latency" {
+    const interval: i64 = 6_944_444; // 144 Hz
+    const start: i64 = 1_000_000_000;
+    var due = start;
+    for (0..144) |_| due = nextFrame(due, due + 300_000, interval);
+    try std.testing.expectEqual(start + 144 * interval, due);
+}
+
+test "a stalled frame restarts the schedule instead of bursting" {
+    const interval: i64 = 6_944_444;
+    try std.testing.expectEqual(@as(i64, 50_000_000 + interval), nextFrame(0, 50_000_000, interval));
 }

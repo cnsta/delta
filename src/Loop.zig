@@ -9,6 +9,7 @@ const handler = @import("ipc/handler.zig");
 
 const Watcher = @import("Watcher.zig");
 const Server = @import("ipc/Server.zig");
+const Stats = @import("util/stats.zig");
 
 const Loop = @This();
 
@@ -86,13 +87,20 @@ pub fn run(loop: *Loop) !void {
         if (loop.display.flush() != .SUCCESS) return loop.lost(.read_prepared);
         if (wm.server) |*server| server.fill(loop.fds[ipc_fds..], wm.millis());
 
-        const ready = posix.poll(&loop.fds, wm.pollTimeout()) catch |err| {
+        const ready = wait(&loop.fds, wm.pollTimeout()) catch |err| {
             loop.display.cancelRead();
             return err;
         };
 
+        const woke = Stats.now(wm.io);
+        defer wm.stats.wake.record(Stats.now(wm.io) -| woke);
+
         loop.wakeups += 1;
-        if (ready == 0) loop.timeouts += 1;
+        wm.stats.wakeups += 1;
+        if (ready == 0) {
+            loop.timeouts += 1;
+            wm.stats.timer_wakeups += 1;
+        }
 
         wm.tickClock();
 
@@ -134,7 +142,26 @@ pub fn run(loop: *Loop) !void {
         if (wm.dirty) {
             wm.dirty = false;
             wm.obj.manageDirty();
+            wm.stats.manage_dirty += 1;
         }
+    }
+}
+
+fn wait(fds: []posix.pollfd, timeout_ns: ?u64) posix.PPollError!usize {
+    var ts: posix.timespec = undefined;
+    const ts_ptr: ?*const posix.timespec = if (timeout_ns) |ns| ptr: {
+        ts = .{
+            .sec = @intCast(ns / std.time.ns_per_s),
+            .nsec = @intCast(ns % std.time.ns_per_s),
+        };
+        break :ptr &ts;
+    } else null;
+
+    while (true) {
+        return posix.ppoll(fds, ts_ptr, null) catch |err| switch (err) {
+            error.SignalInterrupt => continue,
+            else => |e| return e,
+        };
     }
 }
 

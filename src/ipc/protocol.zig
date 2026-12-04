@@ -13,6 +13,12 @@ pub const Request = union(enum) {
     action: Action,
 
     event_stream,
+
+    stats: StatsRequest,
+};
+
+pub const StatsRequest = struct {
+    reset: bool = false,
 };
 
 pub const Reply = union(enum) {
@@ -26,6 +32,7 @@ pub const Reply = union(enum) {
     focused_window: ?WindowInfo,
     outputs: []const OutputInfo,
     layers: []const Layers,
+    stats: Stats,
 
     pub fn jsonStringify(reply: Reply, jws: anytype) !void {
         switch (reply) {
@@ -228,6 +235,49 @@ pub const Size = struct {
     height: i32,
 };
 
+pub const Stats = struct {
+    elapsed_ms: u64 = 0,
+
+    windows: u32 = 0,
+    outputs: u32 = 0,
+    refresh: i32 = 0,
+
+    wakeups: u64 = 0,
+    timer_wakeups: u64 = 0,
+    manage_dirty: u64 = 0,
+    animation_frames: u64 = 0,
+
+    allocs: u64 = 0,
+    alloc_bytes: u64 = 0,
+    live_bytes: i64 = 0,
+
+    manage: Timing = .{},
+    render: Timing = .{},
+    wake: Timing = .{},
+    frame_interval: Timing = .{},
+    reload: Timing = .{},
+
+    phases: Phases = .{},
+
+    pub const Phases = struct {
+        reap_us: f64 = 0,
+        seats_us: f64 = 0,
+        windows_us: f64 = 0,
+        arrange_us: f64 = 0,
+        sync_us: f64 = 0,
+        publish_us: f64 = 0,
+    };
+};
+
+pub const Timing = struct {
+    count: u64 = 0,
+    mean_us: f64 = 0,
+    p50_us: f64 = 0,
+    p90_us: f64 = 0,
+    p99_us: f64 = 0,
+    max_us: f64 = 0,
+};
+
 test "a request round-trips through JSON" {
     const gpa = std.testing.allocator;
 
@@ -239,6 +289,33 @@ test "a request round-trips through JSON" {
     defer parsed.deinit();
 
     try std.testing.expectEqual(@as(u32, 3), parsed.value.action.focus_workspace);
+}
+
+test "a stats request defaults to no reset" {
+    const gpa = std.testing.allocator;
+
+    const parsed = try std.json.parseFromSlice(Request, gpa, "{\"stats\":{}}", .{});
+    defer parsed.deinit();
+    try std.testing.expect(!parsed.value.stats.reset);
+
+    const line = try std.json.Stringify.valueAlloc(gpa, Request{ .stats = .{ .reset = true } }, .{});
+    defer gpa.free(line);
+    try std.testing.expectEqualStrings("{\"stats\":{\"reset\":true}}", line);
+}
+
+test "a stats reply round-trips" {
+    const gpa = std.testing.allocator;
+
+    const line = try std.json.Stringify.valueAlloc(gpa, Reply{ .stats = .{
+        .windows = 3,
+        .manage = .{ .count = 7, .p99_us = 12.5 },
+    } }, .{});
+    defer gpa.free(line);
+
+    const parsed = try std.json.parseFromSlice(Reply, gpa, line, .{});
+    defer parsed.deinit();
+    try std.testing.expectEqual(@as(u32, 3), parsed.value.stats.windows);
+    try std.testing.expectEqual(@as(f64, 12.5), parsed.value.stats.manage.p99_us);
 }
 
 test "an ok reply is the bare string ashell expects" {

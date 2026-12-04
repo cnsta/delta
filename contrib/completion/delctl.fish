@@ -10,8 +10,10 @@ complete -c delctl -n __fish_use_subcommand -a windows -d "Every window delta kn
 complete -c delctl -n __fish_use_subcommand -a layers -d "Inferred bar/exclusion margins per output"
 complete -c delctl -n __fish_use_subcommand -a focused -d "The focused window, if any"
 complete -c delctl -n __fish_use_subcommand -a version -d "delta's version"
+complete -c delctl -n __fish_use_subcommand -a stats -d "Manage/render timings and counters"
 complete -c delctl -n __fish_use_subcommand -a watch -d "Follow state changes until interrupted"
 complete -c delctl -n __fish_use_subcommand -a action -d "Run a keybinding action"
 
 complete -c delctl -l json -d "Print delta's reply verbatim"
+complete -c delctl -n "__fish_seen_subcommand_from stats" -l reset -d "Zero the counters after printing"
 complete -c delctl -s h -l help -d "Print usage"

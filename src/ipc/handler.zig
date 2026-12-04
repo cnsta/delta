@@ -6,6 +6,7 @@ const snapshot = @import("snapshot.zig");
 
 const cli = @import("../cli.zig");
 const spawn = @import("../spawn.zig").spawn;
+const Stats = @import("../util/stats.zig");
 
 const log = std.log.scoped(.ipc);
 
@@ -99,6 +100,18 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool) ![]con
             wm.dirty = true;
 
             return try stringify(arena, protocol.Reply{ .ok = {} });
+        },
+
+        .stats => |options| {
+            const now = Stats.now(wm.io);
+            var stats = try wm.stats.report(arena, now);
+            stats.windows = @intCast(wm.windows.length());
+            stats.outputs = @intCast(wm.outputs.length());
+            stats.refresh = wm.fastestRefresh();
+
+            if (options.reset) wm.stats.reset(now);
+
+            return try stringify(arena, protocol.Reply{ .stats = stats });
         },
     }
 }

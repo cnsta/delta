@@ -176,11 +176,11 @@ pub fn visible(ws: *const Workspace) bool {
 
 pub fn settle(ws: *Workspace) void {
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
-    const now = wm.millis();
+    const now = wm.instant();
 
     if (!ws.offset.done(now, duration)) {
         if (ws.offset == .moving) {
-            std.debug.assert(now - ws.offset.moving.start < duration * 4);
+            std.debug.assert(now.since(ws.offset.moving.start) < duration * 4 * std.time.us_per_ms);
         }
         return;
     }
@@ -191,13 +191,13 @@ pub fn settle(ws: *Workspace) void {
 
 pub fn animating(ws: *const Workspace) bool {
     if (!wm.config.animation.enabled) return false;
-    return !ws.offset.done(wm.millis(), wm.config.animation.duration);
+    return !ws.offset.done(wm.instant(), wm.config.animation.duration);
 }
 
 pub fn origin(ws: *const Workspace) ?geom.Point {
     const output = ws.output orelse ws.last_output orelse return null;
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
-    const now = wm.millis();
+    const now = wm.instant();
     const off = ws.offset.at(now, duration, wm.config.animation.curve);
 
     return .{ .x = output.x + off.x, .y = output.y + off.y };

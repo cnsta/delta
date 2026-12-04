@@ -14,6 +14,7 @@ const Loop = @import("Loop.zig");
 const OutputHead = @import("OutputHead.zig");
 const Libinput = @import("Libinput.zig");
 const Keyboard = @import("Keyboard.zig");
+const Stats = @import("util/stats.zig");
 
 pub const std_options = @import("log.zig").std_options;
 
@@ -58,6 +59,7 @@ test {
     _ = @import("Window.zig");
     _ = @import("Workspace.zig");
     _ = @import("Watcher.zig");
+    _ = @import("bench.zig");
     _ = @import("cli.zig");
     _ = @import("delctl.zig");
     _ = @import("log.zig");
@@ -71,6 +73,7 @@ test {
     _ = @import("util/glob.zig");
     _ = @import("util/list.zig");
     _ = @import("util/seatpick.zig");
+    _ = @import("util/stats.zig");
     _ = @import("util/string.zig");
     _ = @import("util/syscall.zig");
     _ = @import("layouts/Eddy.zig");
@@ -85,30 +88,33 @@ test {
 }
 
 pub fn main(init: std.process.Init) !void {
-    const args = try init.minimal.args.toSlice(init.gpa);
-    defer init.gpa.free(args);
+    Stats.counting = .{ .child = init.gpa };
+    const gpa = Stats.counting.allocator();
+
+    const args = try init.minimal.args.toSlice(gpa);
+    defer gpa.free(args);
 
     if (cli.parse(args[1..]).exit) |code| std.process.exit(code);
 
     std.log.info("delta {s} starting", .{cli.version});
     std.log.info("PATH={s}", .{init.environ_map.get("PATH") orelse "<unset>"});
 
-    var child_env = try init.environ_map.clone(init.gpa);
+    var child_env = try init.environ_map.clone(gpa);
     var env_owned = true;
     errdefer if (env_owned) child_env.deinit();
     for (child_environment) |pair| try child_env.put(pair[0], pair[1]);
     _ = child_env.swapRemove("NOTIFY_SOCKET");
 
-    const config_path = try Config.defaultPath(init.gpa, init.environ_map);
-    defer if (config_path) |path| init.gpa.free(path);
+    const config_path = try Config.defaultPath(gpa, init.environ_map);
+    defer if (config_path) |path| gpa.free(path);
 
     // -- FOR NESTED TESTING
     // const config_path = if (init.environ_map.get("DELTA_CONFIG")) |p|
-    //     try init.gpa.dupe(u8, p)
+    //     try gpa.dupe(u8, p)
     // else
-    //     try Config.defaultPath(init.gpa, init.environ_map);
+    //     try Config.defaultPath(gpa, init.environ_map);
 
-    const loaded = try loadConfig(init.gpa, init.io, config_path);
+    const loaded = try loadConfig(gpa, init.io, config_path);
 
     const display = try wl.Display.connect(null);
     defer display.disconnect();
@@ -121,12 +127,12 @@ pub fn main(init: std.process.Init) !void {
 
     const notify_socket = init.environ_map.get("NOTIFY_SOCKET");
 
-    const ipc_path = try socketPath(init.gpa, init.environ_map);
-    defer if (ipc_path) |p| init.gpa.free(p);
+    const ipc_path = try socketPath(gpa, init.environ_map);
+    defer if (ipc_path) |p| gpa.free(p);
     if (ipc_path) |path| try child_env.put("DELTA_SOCKET", path);
 
     Delta.init(
-        init.gpa,
+        gpa,
         init.io,
         child_env,
         loaded,

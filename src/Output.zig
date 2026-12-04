@@ -160,7 +160,7 @@ pub fn setWorkspace(output: *Output, target: *Workspace) void {
 
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
     const curve = wm.config.animation.curve;
-    const now = wm.millis();
+    const now = wm.instant();
     const w = output.width;
 
     if (duration > 0 and w > 0 and outgoing.last_output != null) {

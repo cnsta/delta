@@ -44,18 +44,20 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
     });
 
+    const imports: []const std.Build.Module.Import = &.{
+        .{ .name = "wayland", .module = wayland },
+        .{ .name = "xkbcommon", .module = xkbcommon },
+        .{ .name = "event-codes", .module = input_event_codes.createModule() },
+        .{ .name = "build_options", .module = options.createModule() },
+    };
+
     const exe = b.addExecutable(.{
         .name = "delta-wm",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/main.zig"),
             .target = target,
             .optimize = optimize,
-            .imports = &.{
-                .{ .name = "wayland", .module = wayland },
-                .{ .name = "xkbcommon", .module = xkbcommon },
-                .{ .name = "event-codes", .module = input_event_codes.createModule() },
-                .{ .name = "build_options", .module = options.createModule() },
-            },
+            .imports = imports,
         }),
     });
 
@@ -83,6 +85,25 @@ pub fn build(b: *std.Build) void {
     run_step.dependOn(&run_cmd.step);
     run_cmd.step.dependOn(b.getInstallStep());
     run_cmd.addPassthruArgs();
+
+    const bench = b.addExecutable(.{
+        .name = "delta-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/bench.zig"),
+            .target = target,
+            .optimize = if (optimize == .debug) .safe else optimize,
+            .imports = imports,
+        }),
+    });
+    bench.root_module.linkSystemLibrary("wayland-client", .{});
+    bench.root_module.linkSystemLibrary("xkbcommon", .{});
+
+    const bench_run = b.addRunArtifact(bench);
+    bench_run.addArg("--config");
+    bench_run.addFileArg(b.path("example-config.zon"));
+    bench_run.addPassthruArgs();
+    const bench_step = b.step("bench", "Run microbenchmarks (zig build bench -- --json F --compare F)");
+    bench_step.dependOn(&bench_run.step);
 
     const test_step = b.step("test", "Run unit tests");
     const tests = b.addTest(.{ .root_module = exe.root_module });

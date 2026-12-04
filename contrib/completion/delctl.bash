@@ -6,7 +6,7 @@ _delctl() {
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD - 1]}"
 
-  commands="outputs workspaces windows layers focused version watch action"
+  commands="outputs workspaces windows layers focused version stats watch action"
   options="--json -h --help"
 
   # One command per invocation. Once it is present, only options remain.
@@ -18,6 +18,7 @@ _delctl() {
   done
 
   if [[ $cur == -* ]]; then
+    [[ " ${COMP_WORDS[*]} " == *" stats "* ]] && options="$options --reset"
     mapfile -t COMPREPLY < <(compgen -W "$options" -- "$cur")
     return 0
   fi

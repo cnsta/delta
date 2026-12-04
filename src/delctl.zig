@@ -17,6 +17,9 @@ const usage =
     \\  layers        inferred bar/exclusion margins per output
     \\  focused       the focused window, if any
     \\  version       delta's version
+    \\  stats [--reset]
+    \\                manage/render timings and counters since the last
+    \\                reset; --reset zeroes them after printing
     \\  watch         follow state changes until interrupted
     \\  action <name> [args]
     \\                run a keybinding action, `delctl action` lists them
@@ -46,6 +49,7 @@ fn run(init: std.process.Init) !void {
     defer gpa.free(args);
 
     var json = false;
+    var reset = false;
     var command: ?[]const u8 = null;
     var action_args: []const []const u8 = &.{};
 
@@ -57,6 +61,8 @@ fn run(init: std.process.Init) !void {
             break;
         } else if (std.mem.eql(u8, arg, "--json")) {
             json = true;
+        } else if (std.mem.eql(u8, arg, "--reset") and command != null and std.mem.eql(u8, command.?, "stats")) {
+            reset = true;
         } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
             try write(1, usage);
             return;
@@ -73,8 +79,10 @@ fn run(init: std.process.Init) !void {
         std.process.exit(2);
     };
 
-    const request = if (std.mem.eql(u8, cmd, "action"))
+    const request: protocol.Request = if (std.mem.eql(u8, cmd, "action"))
         try actionRequest(action_args)
+    else if (std.mem.eql(u8, cmd, "stats"))
+        .{ .stats = .{ .reset = reset } }
     else
         requestFor(cmd) orelse {
             try write(2, "delctl: unknown command\n\n");
@@ -93,9 +101,11 @@ fn run(init: std.process.Init) !void {
     try write(fd, line);
     try write(fd, "\n");
 
-    if (std.mem.eql(u8, cmd, "watch")) return watch(arena, fd);
+    var reader: LineReader = .{ .fd = fd };
 
-    const reply = try readLine(arena, fd);
+    if (std.mem.eql(u8, cmd, "watch")) return watch(arena, &reader);
+
+    const reply = try reader.next(arena) orelse return error.ConnectionClosed;
 
     if (json) {
         try write(1, reply);
@@ -180,44 +190,40 @@ fn socketPath(
     return try std.fmt.allocPrint(arena, "{s}/delta-{s}.sock", .{ dir, display });
 }
 
-fn readLine(arena: std.mem.Allocator, fd: posix.fd_t) ![]const u8 {
-    var buf: std.ArrayList(u8) = .empty;
+const LineReader = struct {
+    fd: posix.fd_t,
+    buf: std.ArrayList(u8) = .empty,
+    start: usize = 0,
 
-    while (true) {
-        var byte: [1]u8 = undefined;
-        const n = try posix.read(fd, &byte);
-        if (n == 0) return error.ConnectionClosed;
+    const chunk = 64 * 1024;
 
-        if (byte[0] == '\n') return buf.items;
-        try buf.append(arena, byte[0]);
-    }
-}
+    fn next(r: *LineReader, arena: std.mem.Allocator) !?[]const u8 {
+        while (true) {
+            if (std.mem.indexOfScalarPos(u8, r.buf.items, r.start, '\n')) |end| {
+                const line = r.buf.items[r.start..end];
+                r.start = end + 1;
+                return line;
+            }
 
-fn watch(arena: std.mem.Allocator, fd: posix.fd_t) !void {
-    // Handshake reply discarded. Watch is about what comes after it.
-    _ = try readLine(arena, fd);
+            const rest = r.buf.items.len - r.start;
+            std.mem.copyForwards(u8, r.buf.items[0..rest], r.buf.items[r.start..]);
+            r.buf.shrinkRetainingCapacity(rest);
+            r.start = 0;
 
-    var buf: std.ArrayList(u8) = .empty;
-    var chunk: [4096]u8 = undefined;
-
-    while (true) {
-        const n = try posix.read(fd, &chunk);
-        if (n == 0) return;
-
-        try buf.appendSlice(arena, chunk[0..n]);
-
-        var start: usize = 0;
-        while (std.mem.indexOfScalarPos(u8, buf.items, start, '\n')) |end| {
-            try write(1, buf.items[start..end]);
-            try write(1, "\n");
-            start = end + 1;
+            try r.buf.ensureUnusedCapacity(arena, chunk);
+            const n = try posix.read(r.fd, r.buf.unusedCapacitySlice());
+            if (n == 0) return null;
+            r.buf.items.len += n;
         }
+    }
+};
 
-        // Keeping only the remainder stops the arena growing for the life of
-        // a watch that may run for days.
-        const rest = buf.items.len - start;
-        std.mem.copyForwards(u8, buf.items[0..rest], buf.items[start..]);
-        buf.shrinkRetainingCapacity(rest);
+fn watch(arena: std.mem.Allocator, reader: *LineReader) !void {
+    _ = try reader.next(arena) orelse return error.ConnectionClosed;
+
+    while (try reader.next(arena)) |line| {
+        try write(1, line);
+        try write(1, "\n");
     }
 }
 
@@ -291,6 +297,8 @@ fn render(arena: std.mem.Allocator, reply_json: []const u8) !void {
             }
         },
 
+        .stats => |stats| try renderStats(arena, w, stats),
+
         .layers => |list| {
             for (list, 0..) |l, i| {
                 if (i > 0) try w.append(arena, '\n');
@@ -305,6 +313,38 @@ fn render(arena: std.mem.Allocator, reply_json: []const u8) !void {
     }
 
     try write(1, out.items);
+}
+
+fn renderStats(arena: std.mem.Allocator, w: *std.ArrayList(u8), s: protocol.Stats) !void {
+    try w.print(arena, "elapsed   {d:.1} s, {d} windows, {d} outputs", .{
+        @as(f64, @floatFromInt(s.elapsed_ms)) / 1000,
+        s.windows,
+        s.outputs,
+    });
+    if (s.refresh > 0) try w.print(arena, ", fastest {d:.3} Hz", .{@as(f64, @floatFromInt(s.refresh)) / 1000});
+    try w.append(arena, '\n');
+
+    try w.print(arena, "wakeups   {d} ({d} timer), {d} manage_dirty, {d} animation frames\n", .{
+        s.wakeups, s.timer_wakeups, s.manage_dirty, s.animation_frames,
+    });
+    try w.print(arena, "allocs    {d} ({d:.1} KiB), {d:.1} KiB live\n\n", .{
+        s.allocs,
+        @as(f64, @floatFromInt(s.alloc_bytes)) / 1024,
+        @as(f64, @floatFromInt(s.live_bytes)) / 1024,
+    });
+
+    try w.appendSlice(arena, "µs                 count     mean      p50      p90      p99      max\n");
+    inline for (.{ "manage", "render", "wake", "frame_interval", "reload" }) |name| {
+        const t: protocol.Timing = @field(s, name);
+        try w.print(arena, "{s:<14} {d:>9} {d:>8.1} {d:>8.1} {d:>8.1} {d:>8.1} {d:>8.1}\n", .{
+            name, t.count, t.mean_us, t.p50_us, t.p90_us, t.p99_us, t.max_us,
+        });
+    }
+
+    const p = s.phases;
+    try w.print(arena, "\nmanage phases, mean µs: reap {d:.1}, seats {d:.1}, windows {d:.1}, arrange {d:.1}, sync {d:.1}, publish {d:.1}\n", .{
+        p.reap_us, p.seats_us, p.windows_us, p.arrange_us, p.sync_us, p.publish_us,
+    });
 }
 
 fn renderOutput(
@@ -566,4 +606,39 @@ fn write(fd: posix.fd_t, bytes: []const u8) !void {
 
         sent += rc;
     }
+}
+
+test "the line reader splits chunks into lines and keeps partial ones" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
+    var fds: [2]i32 = undefined;
+    try std.testing.expect(!syscall.failed(linux.pipe2(&fds, .{ .CLOEXEC = true })));
+    defer _ = std.c.close(fds[0]);
+
+    var reader: LineReader = .{ .fd = fds[0] };
+
+    // Two lines and the start of a third in one read.
+    try write(fds[1], "{\"ok\"}\n{\"a\":1}\n{\"b\"");
+    try std.testing.expectEqualStrings("{\"ok\"}", (try reader.next(arena)).?);
+    try std.testing.expectEqualStrings("{\"a\":1}", (try reader.next(arena)).?);
+
+    try write(fds[1], ":2}\n");
+    try std.testing.expectEqualStrings("{\"b\":2}", (try reader.next(arena)).?);
+
+    // A line longer than one chunk.
+    const long = try arena.alloc(u8, LineReader.chunk * 2 + 10);
+    @memset(long, 'x');
+    var writer = std.Thread.spawn(.{}, struct {
+        fn run(fd: i32, bytes: []const u8) void {
+            write(fd, bytes) catch {};
+            write(fd, "\n") catch {};
+            _ = std.c.close(fd);
+        }
+    }.run, .{ fds[1], long }) catch return error.SkipZigTest;
+    try std.testing.expectEqual(long.len, (try reader.next(arena)).?.len);
+    writer.join();
+
+    try std.testing.expectEqual(@as(?[]const u8, null), try reader.next(arena));
 }

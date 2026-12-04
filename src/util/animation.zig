@@ -2,6 +2,29 @@ const std = @import("std");
 
 const geom = @import("geom.zig");
 
+pub const Instant = enum(i64) {
+    _,
+
+    pub fn fromMillis(ms: i64) Instant {
+        return @fromBackingInt(@intCast(ms * std.time.us_per_ms));
+    }
+
+    pub fn fromMicros(us: i64) Instant {
+        return @fromBackingInt(@intCast(us));
+    }
+
+    pub fn since(now: Instant, start: Instant) i64 {
+        return @backingInt(now) - @backingInt(start);
+    }
+};
+
+fn progress(elapsed: i64, duration: i64) ?f32 {
+    const span = duration * std.time.us_per_ms;
+    if (elapsed >= span) return null;
+    if (elapsed <= 0) return 0;
+    return @as(f32, @floatFromInt(elapsed)) / @as(f32, @floatFromInt(span));
+}
+
 pub const Curve = enum {
     linear,
 
@@ -44,10 +67,10 @@ pub const Fade = union(enum) {
     moving: struct {
         from: f32,
         to: f32,
-        start: i64,
+        start: Instant,
     },
 
-    pub fn retarget(fade: *Fade, target: f32, now: i64, duration: i64, curve: Curve) void {
+    pub fn retarget(fade: *Fade, target: f32, now: Instant, duration: i64, curve: Curve) void {
         if (fade.goal() == target) return;
 
         if (duration <= 0) {
@@ -59,15 +82,11 @@ pub const Fade = union(enum) {
         fade.* = .{ .moving = .{ .from = cur_val, .to = target, .start = now } };
     }
 
-    pub fn at(fade: Fade, now: i64, duration: i64, curve: Curve) f32 {
+    pub fn at(fade: Fade, now: Instant, duration: i64, curve: Curve) f32 {
         switch (fade) {
             .settled => |v| return v,
             .moving => |m| {
-                const elapsed = now - m.start;
-                if (elapsed >= duration) return m.to;
-                if (elapsed <= 0) return m.from;
-
-                const t = @as(f32, @floatFromInt(elapsed)) / @as(f32, @floatFromInt(duration));
+                const t = progress(now.since(m.start), duration) orelse return m.to;
                 const eased = curve.apply(t);
 
                 return m.from + (m.to - m.from) * eased;
@@ -75,10 +94,10 @@ pub const Fade = union(enum) {
         }
     }
 
-    pub fn done(fade: Fade, now: i64, duration: i64) bool {
+    pub fn done(fade: Fade, now: Instant, duration: i64) bool {
         return switch (fade) {
             .settled => true,
-            .moving => |m| now - m.start >= duration,
+            .moving => |m| progress(now.since(m.start), duration) == null,
         };
     }
 
@@ -97,7 +116,7 @@ pub const Lerp = union(enum) {
         from: geom.Point,
         to: geom.Point,
 
-        start: i64,
+        start: Instant,
     },
 
     pub const zero: Lerp = .{ .settled = geom.Point.zero };
@@ -105,7 +124,7 @@ pub const Lerp = union(enum) {
     pub fn retarget(
         lerp: *Lerp,
         target: geom.Point,
-        now: i64,
+        now: Instant,
         duration: i64,
         curve: Curve,
     ) void {
@@ -126,15 +145,11 @@ pub const Lerp = union(enum) {
         lerp.* = .{ .moving = .{ .from = current, .to = target, .start = now } };
     }
 
-    pub fn at(lerp: Lerp, now: i64, duration: i64, curve: Curve) geom.Point {
+    pub fn at(lerp: Lerp, now: Instant, duration: i64, curve: Curve) geom.Point {
         switch (lerp) {
             .settled => |p| return p,
             .moving => |m| {
-                const elapsed = now - m.start;
-                if (elapsed >= duration) return m.to;
-                if (elapsed <= 0) return m.from;
-
-                const t = @as(f32, @floatFromInt(elapsed)) / @as(f32, @floatFromInt(duration));
+                const t = progress(now.since(m.start), duration) orelse return m.to;
                 const eased = curve.apply(t);
 
                 return .{
@@ -145,10 +160,10 @@ pub const Lerp = union(enum) {
         }
     }
 
-    pub fn done(lerp: Lerp, now: i64, duration: i64) bool {
+    pub fn done(lerp: Lerp, now: Instant, duration: i64) bool {
         return switch (lerp) {
             .settled => true,
-            .moving => |m| now - m.start >= duration,
+            .moving => |m| progress(now.since(m.start), duration) == null,
         };
     }
 
@@ -171,33 +186,35 @@ fn scale(extent: i32, factor: f32) i32 {
     return @intFromFloat(@round(@as(f32, @floatFromInt(extent)) * factor));
 }
 
+const at_ms = Instant.fromMillis;
+
 test "an animation begins at from and ends at to" {
     var lerp: Lerp = .zero;
-    lerp.retarget(.{ .x = 100, .y = 200 }, 1000, 150, .ease_out);
+    lerp.retarget(.{ .x = 100, .y = 200 }, at_ms(1000), 150, .ease_out);
 
-    try std.testing.expectEqual(geom.Point{ .x = 0, .y = 0 }, lerp.at(1000, 150, .ease_out));
-    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 200 }, lerp.at(1150, 150, .ease_out));
+    try std.testing.expectEqual(geom.Point{ .x = 0, .y = 0 }, lerp.at(at_ms(1000), 150, .ease_out));
+    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 200 }, lerp.at(at_ms(1150), 150, .ease_out));
 
-    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 200 }, lerp.at(9999, 150, .ease_out));
+    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 200 }, lerp.at(at_ms(9999), 150, .ease_out));
 }
 
 test "retargeting mid-flight starts from where the window is" {
     var lerp: Lerp = .zero;
-    lerp.retarget(.{ .x = 100, .y = 0 }, 0, 100, .linear);
+    lerp.retarget(.{ .x = 100, .y = 0 }, at_ms(0), 100, .linear);
 
-    const halfway = lerp.at(50, 100, .linear);
+    const halfway = lerp.at(at_ms(50), 100, .linear);
     try std.testing.expectEqual(@as(i32, 50), halfway.x);
 
-    lerp.retarget(.{ .x = 200, .y = 0 }, 50, 100, .linear);
-    try std.testing.expectEqual(halfway, lerp.at(50, 100, .linear));
+    lerp.retarget(.{ .x = 200, .y = 0 }, at_ms(50), 100, .linear);
+    try std.testing.expectEqual(halfway, lerp.at(at_ms(50), 100, .linear));
 }
 
 test "a zero duration settles immediately" {
     var lerp: Lerp = .zero;
-    lerp.retarget(.{ .x = 100, .y = 100 }, 0, 0, .ease_out);
+    lerp.retarget(.{ .x = 100, .y = 100 }, at_ms(0), 0, .ease_out);
 
-    try std.testing.expect(lerp.done(0, 0));
-    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 100 }, lerp.at(0, 0, .ease_out));
+    try std.testing.expect(lerp.done(at_ms(0), 0));
+    try std.testing.expectEqual(geom.Point{ .x = 100, .y = 100 }, lerp.at(at_ms(0), 0, .ease_out));
 }
 
 test "curves start at zero and end at one" {
@@ -220,30 +237,39 @@ test "overshoot actually overshoots and comes back" {
 
 test "a fade reaches its target and stops" {
     var fade: Fade = .{ .settled = 1 };
-    fade.retarget(0, 0, 100, .linear);
+    fade.retarget(0, at_ms(0), 100, .linear);
 
-    try std.testing.expectApproxEqAbs(@as(f32, 1), fade.at(0, 100, .linear), 0.001);
-    try std.testing.expectApproxEqAbs(@as(f32, 0.5), fade.at(50, 100, .linear), 0.001);
-    try std.testing.expectApproxEqAbs(@as(f32, 0), fade.at(100, 100, .linear), 0.001);
+    try std.testing.expectApproxEqAbs(@as(f32, 1), fade.at(at_ms(0), 100, .linear), 0.001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.5), fade.at(at_ms(50), 100, .linear), 0.001);
+    try std.testing.expectApproxEqAbs(@as(f32, 0), fade.at(at_ms(100), 100, .linear), 0.001);
 
-    try std.testing.expect(fade.done(100, 100));
+    try std.testing.expect(fade.done(at_ms(100), 100));
 }
 
 test "retargeting to the current goal is a no-op" {
     var fade: Fade = .{ .settled = 1 };
-    fade.retarget(0, 0, 100, .linear);
+    fade.retarget(0, at_ms(0), 100, .linear);
 
-    fade.retarget(0, 50, 100, .linear);
-    try std.testing.expect(fade.done(100, 100));
+    fade.retarget(0, at_ms(50), 100, .linear);
+    try std.testing.expect(fade.done(at_ms(100), 100));
 }
 
 test "retargeting mid-flight uses the actual curve, not linear" {
     var fade: Fade = .{ .settled = 0 };
-    fade.retarget(1, 0, 100, .ease_out);
+    fade.retarget(1, at_ms(0), 100, .ease_out);
 
-    const halfway_eased = fade.at(50, 100, .ease_out);
+    const halfway_eased = fade.at(at_ms(50), 100, .ease_out);
     try std.testing.expect(halfway_eased != 0.5);
 
-    fade.retarget(0, 50, 100, .ease_out);
-    try std.testing.expectApproxEqAbs(halfway_eased, fade.at(50, 100, .ease_out), 0.001);
+    fade.retarget(0, at_ms(50), 100, .ease_out);
+    try std.testing.expectApproxEqAbs(halfway_eased, fade.at(at_ms(50), 100, .ease_out), 0.001);
+}
+
+test "sub-millisecond time advances an animation" {
+    var fade: Fade = .{ .settled = 0 };
+    fade.retarget(1, at_ms(0), 10, .linear);
+
+    try std.testing.expectApproxEqAbs(@as(f32, 0.6944), fade.at(.fromMicros(6944), 10, .linear), 0.0001);
+    try std.testing.expect(!fade.done(.fromMicros(9999), 10));
+    try std.testing.expect(fade.done(.fromMicros(10_000), 10));
 }

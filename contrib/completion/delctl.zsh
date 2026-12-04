@@ -10,6 +10,7 @@ _delctl() {
     'layers:Inferred bar/exclusion margins per output'
     'focused:The focused window, if any'
     "version:delta's version"
+    'stats:Manage/render timings and counters'
     'watch:Follow state changes until interrupted'
     'action:Run a keybinding action'
   )
@@ -17,6 +18,7 @@ _delctl() {
   _arguments -C \
     '--json[Print delta'"'"'s reply verbatim]' \
     '(-h --help)'{-h,--help}'[Print usage]' \
+    '--reset[Zero the stats counters after printing]' \
     '1: :->command'
 
   case "$state" in

@@ -250,7 +250,7 @@ pub fn setPosition(window: *Window, x: i32, y: i32) void {
 
     window.motion.retarget(
         .{ .x = x, .y = y },
-        wm.millis(),
+        wm.instant(),
         duration,
         wm.config.animation.curve,
     );
@@ -265,7 +265,7 @@ pub fn syncPosition(window: *Window) void {
         ws.origin() orelse return;
 
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
-    const now = wm.millis();
+    const now = wm.instant();
 
     const local = window.motion.at(now, duration, wm.config.animation.curve);
     const desktop = window.desktop_offset.at(now, duration, wm.config.animation.curve);
@@ -312,7 +312,7 @@ pub fn syncFade(window: *Window) void {
     const fade = if (window.fade) |*f| f else return;
 
     const duration = wm.config.animation.fade_duration;
-    const now = wm.millis();
+    const now = wm.instant();
 
     const alpha = window.fade_alpha.at(now, duration, wm.config.animation.curve);
 
@@ -339,7 +339,7 @@ pub fn syncFadeState(window: *Window) void {
     }
 
     if (window.fade) |*fade| {
-        if (window.fade_alpha.done(wm.millis(), wm.config.animation.fade_duration)) {
+        if (window.fade_alpha.done(wm.instant(), wm.config.animation.fade_duration)) {
             fade.destroy();
             window.fade = null;
         }
@@ -356,7 +356,7 @@ pub fn fading(window: *const Window) bool {
     if (window.pending_fade) return window.slot.width > 0 and window.slot.height > 0;
 
     if (window.fade == null) return false;
-    return !window.fade_alpha.done(wm.millis(), wm.config.animation.fade_duration);
+    return !window.fade_alpha.done(wm.instant(), wm.config.animation.fade_duration);
 }
 
 fn beginFade(window: *Window) void {
@@ -382,7 +382,7 @@ fn beginFade(window: *Window) void {
     window.fade_alpha = .{ .moving = .{
         .from = 1,
         .to = 0,
-        .start = wm.millis(),
+        .start = wm.instant(),
     } };
 }
 
@@ -392,10 +392,10 @@ pub fn animating(window: *const Window) bool {
 
     const duration = wm.config.animation.duration;
     if (window.pending_move != null) return true;
-    if (!window.motion.done(wm.millis(), duration)) return true;
-    if (!window.desktop_offset.done(wm.millis(), duration)) return true;
-    if (!window.drop_alpha.done(wm.millis(), duration)) return true;
-    return !window.border_focus.done(wm.millis(), duration);
+    if (!window.motion.done(wm.instant(), duration)) return true;
+    if (!window.desktop_offset.done(wm.instant(), duration)) return true;
+    if (!window.drop_alpha.done(wm.instant(), duration)) return true;
+    return !window.border_focus.done(wm.instant(), duration);
 }
 
 fn syncBounds(window: *Window) void {
@@ -418,13 +418,13 @@ pub fn showDropPreview(window: *Window, rect: geom.Rect) void {
         window.drop_alpha = .{ .settled = 0 };
     }
     window.drop_rect = rect;
-    window.drop_alpha.retarget(1, wm.millis(), animationDuration(), wm.config.animation.curve);
+    window.drop_alpha.retarget(1, wm.instant(), animationDuration(), wm.config.animation.curve);
 }
 
 /// Fades the preview out; `syncDropPreview` destroys it once invisible.
 pub fn hideDropPreview(window: *Window) void {
     if (window.drop_preview == null) return;
-    window.drop_alpha.retarget(0, wm.millis(), animationDuration(), wm.config.animation.curve);
+    window.drop_alpha.retarget(0, wm.instant(), animationDuration(), wm.config.animation.curve);
 }
 
 pub fn destroyDropPreview(window: *Window) void {
@@ -439,7 +439,7 @@ pub fn syncDropPreview(window: *Window) void {
     const overlay = if (window.drop_preview) |*o| o else return;
 
     const duration = animationDuration();
-    const now = wm.millis();
+    const now = wm.instant();
     const curve = wm.config.animation.curve;
 
     const alpha = window.drop_alpha.at(now, duration, curve);
@@ -637,7 +637,7 @@ pub fn retargetDesktopOffset(window: *Window, target: geom.Point) void {
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
     if (window.desktop_offset.goal().eql(target)) return;
 
-    window.desktop_offset.retarget(target, wm.millis(), duration, wm.config.animation.curve);
+    window.desktop_offset.retarget(target, wm.instant(), duration, wm.config.animation.curve);
     wm.dirty = true;
 }
 
@@ -729,7 +729,7 @@ pub fn finishMove(window: *Window) void {
     const dest = window.pending_move orelse return;
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
     const slid = !window.desktop_offset.goal().eql(geom.Point.zero) and
-        window.desktop_offset.done(wm.millis(), duration);
+        window.desktop_offset.done(wm.instant(), duration);
     if (!slid and window.escapeOffset() != null) return;
 
     window.pending_move = null;
@@ -772,7 +772,7 @@ fn syncResizing(window: *Window) void {
 pub fn syncVisibility(window: *Window) void {
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
     const slid_away = window.desktopHidden() and
-        window.desktop_offset.done(wm.millis(), duration) and
+        window.desktop_offset.done(wm.instant(), duration) and
         !window.desktop_offset.goal().eql(geom.Point.zero);
     const want_hidden = !window.visible() or window.slot.width == 0 or window.slot.height == 0 or
         (window.fullscreen != null and window.unfocusable()) or slid_away;
@@ -823,7 +823,7 @@ pub fn syncDecoration(window: *Window) void {
     const is_focused = window.focused();
     const target: f32 = if (is_focused) 1 else 0;
     const duration = if (wm.config.animation.enabled) wm.config.animation.duration else 0;
-    const now = wm.millis();
+    const now = wm.instant();
 
     if (window.decorated_focused == null) {
         window.border_focus = .{ .settled = target };
