@@ -15,21 +15,27 @@ stable. Expect the config format to change, and things to break; I do this on my
 spare time as a hobby. Contributions are appreciated, but perhaps forking the
 code and building something for yourself is more advisible.
 
-**Works:** dwindle tiling (a binary tree: a new window splits the focused or
-hovered tile on the pointer's side, splits follow the tile's shape unless you
-flip one with `toggle_split`), drag-to-tile (a preview shows where a dragged
-tile lands), workspaces (next/previous, back-and-forth; picking one shown on
-another monitor swaps the two), a global scratchpad (super+Tab shows it,
-super+shift+s sends a window in or back), dropdown apps (`toggle_app`), sticky
-floats, floating windows, fullscreen, keyboard and pointer resize, directional
-focus that remembers where you came from, `focus_last`, gaps and borders that
-can stop at screen edges (`.border.style = .between`, `.gaps.bar`), server-side
-decorations, key repeat, keymaps (xkb layout, variant and options, with
-per-device overrides), pointer acceleration (flat, adaptive, or a custom
-maccel-style curve), touchpad settings, cursor theme, pointer warping, layer
-shell (bars, launchers, lock screens), window rules, live config reload, an IPC
-with a CLI (`delctl`, which can also trigger any keybinding action), multi-seat,
-animations (slides, fades) paced to the monitor's refresh rate.
+**Works:**
+
+- **Tiling:** dwindle (binary tree). A new window splits the focused or hovered
+  tile on the pointer's side. Splits follow the tile's shape unless you flip one
+  with `toggle_split`. Drag a tile to move it; a preview shows where it lands.
+- **Windows:** floating, fullscreen, sticky floats, dropdown apps
+  (`toggle_app`), keyboard and pointer resize, window rules.
+- **Workspaces:** next/previous and back-and-forth. Picking one shown on another
+  monitor swaps the two. A global scratchpad: super+Tab shows it, super+shift+s
+  sends a window in or back.
+- **Focus:** directional focus that remembers where you came from, `focus_last`,
+  pointer warping.
+- **Looks:** gaps and borders that can stop at screen edges
+  (`.border.style = .between`, `.gaps.bar`), server-side decorations, slide and
+  fade animations paced to the monitor's refresh rate.
+- **Input:** key repeat, xkb keymaps with per-device overrides, pointer
+  acceleration (flat, adaptive or a maccel-style curve), touchpad settings,
+  cursor theme, multi-seat.
+- **Integration:** layer shell (bars, launchers, lock screens), live config
+  reload, an IPC with a CLI (`delctl`, which can also run any keybinding
+  action).
 
 **Missing:** One layout only, the same on every workspace. No actions to focus
 or send to another output, and a workspace on an unplugged monitor stays there
