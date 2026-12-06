@@ -10,11 +10,11 @@ const Stats = @import("../util/stats.zig");
 
 const log = std.log.scoped(.ipc);
 
-pub fn handle(request: []const u8, streaming: *bool) ?[]const u8 {
+pub fn handle(request: []const u8, streaming: *bool, may_stream: bool) ?[]const u8 {
     var arena = std.heap.ArenaAllocator.init(wm.gpa);
     defer arena.deinit();
 
-    const line = reply(arena.allocator(), request, streaming) catch |err| {
+    const line = reply(arena.allocator(), request, streaming, may_stream) catch |err| {
         log.warn("failed to answer an IPC request: {t}", .{err});
         return "{\"err\":\"internal error\"}";
     };
@@ -26,7 +26,7 @@ pub fn handle(request: []const u8, streaming: *bool) ?[]const u8 {
     return wm.ipc_reply.items;
 }
 
-fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool) ![]const u8 {
+fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool, may_stream: bool) ![]const u8 {
     const parsed = std.json.parseFromSliceLeaky(
         protocol.Request,
         arena,
@@ -93,6 +93,7 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool) ![]con
         },
 
         .event_stream => {
+            if (!may_stream) return try stringify(arena, protocol.Reply{ .err = "too many event streams" });
             streaming.* = true;
 
             wm.publisher.reset();
@@ -118,4 +119,14 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool) ![]con
 
 fn stringify(arena: std.mem.Allocator, value: anytype) ![]const u8 {
     return std.json.Stringify.valueAlloc(arena, value, .{});
+}
+
+test "an event stream is refused when every stream slot is taken" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    var streaming = false;
+    const line = try reply(arena.allocator(), "{\"event_stream\":{}}", &streaming, false);
+    try std.testing.expectEqualStrings("{\"err\":\"too many event streams\"}", line);
+    try std.testing.expect(!streaming);
 }
