@@ -58,7 +58,8 @@ pub fn windowInfos(arena: Allocator) ![]const protocol.WindowInfo {
     while (it.next()) |window| {
         if (window.identifier().len == 0) continue;
 
-        const output = window.fullscreen orelse if (window.workspace) |ws| ws.output else null;
+        const shown = if (window.workspace) |ws| ws.output else null;
+        const output = if (shown) |o| window.fullscreen orelse o else null;
 
         try out.append(arena, .{
             .id = window.identifier(),
@@ -101,12 +102,12 @@ fn workspaceId(window: *const Window) ?u32 {
 }
 
 fn geometry(window: *const Window) ?protocol.Rect {
-    if (window.fullscreen) |output| {
-        return .{ .x = output.x, .y = output.y, .width = output.width, .height = output.height };
-    }
-
     const ws = window.workspace orelse return null;
     const output = ws.output orelse return null;
+
+    if (window.fullscreen) |fs| {
+        return .{ .x = fs.x, .y = fs.y, .width = fs.width, .height = fs.height };
+    }
     if (window.slot.width == 0 or window.slot.height == 0) return null;
 
     return .{
