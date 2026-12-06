@@ -10,6 +10,7 @@ const Server = @This();
 const log = std.log.scoped(.ipc);
 
 pub const max_clients = 8;
+pub const max_streams = max_clients - 2;
 const out_capacity = 64 * 1024;
 const in_capacity = 4 * 1024;
 pub const idle_ms = 2000;
@@ -156,7 +157,7 @@ fn evictable(server: *const Server, now: i64) ?usize {
     return pick;
 }
 
-pub const Handler = *const fn (request: []const u8, streaming: *bool) ?[]const u8;
+pub const Handler = *const fn (request: []const u8, streaming: *bool, may_stream: bool) ?[]const u8;
 
 fn accept(server: *Server, now: i64) void {
     while (true) {
@@ -242,7 +243,7 @@ fn read(server: *Server, client: *Client, handler: Handler) void {
         const line = client.in[start..end];
         start = end + 1;
 
-        if (handler(line, &client.streaming)) |reply| {
+        if (handler(line, &client.streaming, server.streamCount() < max_streams)) |reply| {
             server.write(client, reply);
             server.write(client, "\n");
         }
@@ -311,6 +312,14 @@ pub fn publish(server: *Server, line: []const u8) void {
         if (client.fd < 0) continue;
         server.write(client, "\n");
     }
+}
+
+fn streamCount(server: *const Server) usize {
+    var n: usize = 0;
+    for (server.clients) |client| {
+        if (client.fd >= 0 and client.streaming) n += 1;
+    }
+    return n;
 }
 
 pub fn hasStreamingClients(server: *const Server) bool {
