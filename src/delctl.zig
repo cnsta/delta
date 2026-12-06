@@ -219,7 +219,8 @@ const LineReader = struct {
 };
 
 fn watch(arena: std.mem.Allocator, reader: *LineReader) !void {
-    _ = try reader.next(arena) orelse return error.ConnectionClosed;
+    const first = try reader.next(arena) orelse return error.ConnectionClosed;
+    if (std.mem.startsWith(u8, first, "{\"err\"")) return render(arena, first);
 
     while (try reader.next(arena)) |line| {
         try write(1, line);
