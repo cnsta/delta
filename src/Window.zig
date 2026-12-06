@@ -811,7 +811,8 @@ pub fn syncVisibility(window: *Window) void {
     const slid_away = window.desktopHidden() and
         window.desktop_offset.done(wm.instant(), duration) and
         !window.desktop_offset.goal().eql(geom.Point.zero);
-    const want_hidden = !window.visible() or window.slot.width == 0 or window.slot.height == 0 or
+    const unplaced = window.fullscreen == null and (window.slot.width == 0 or window.slot.height == 0);
+    const want_hidden = !window.visible() or unplaced or
         (window.fullscreen != null and window.unfocusable()) or slid_away;
     if (want_hidden == window.hidden) return;
 
@@ -1001,6 +1002,12 @@ pub fn manage(window: *Window) void {
             window.fullscreen_deferred = false;
             wm.ipc_dirty = true;
         }
+    }
+    if (window.fullscreen) |fs| {
+        if (window.currentOutput()) |output| if (output != fs) {
+            window.fullscreen = output;
+            wm.ipc_dirty = true;
+        };
     }
     window.syncFullscreen();
     window.syncResizing();
