@@ -61,10 +61,10 @@
     "river": {
       "flake": false,
       "locked": {
-        "lastModified": 1796375614,
-        "narHash": "sha256-ukgjN0vSHLBf7kkZOYmq/fMU4WHxRRJkqBslo733FK0=",
+        "lastModified": 1796640389,
+        "narHash": "sha256-K09DmHhqxHp9BKqAwy2Rse6SmAcGBZU1P30QDdHC0yY=",
         "ref": "main",
-        "rev": "6f4acbdc28edaf5a0f1f4022d8dfd3a3def44861",
+        "rev": "dba7e0ef05adc84195fb0e7a5ba1b8af876ed447",
         "shallow": true,
         "type": "git",
         "url": "https://codeberg.org/river/river"
