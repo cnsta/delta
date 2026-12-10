@@ -32,11 +32,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796920738,
-        "narHash": "sha256-y8Qi38mUpQJ/+ejcSL45p65gKG9jDenJT8ZljdzieqE=",
+        "lastModified": 1796922696,
+        "narHash": "sha256-ZOUNrC2cJ9zry3VEeyolIGly7tWz+hXq96ePANZj+fI=",
         "ref": "refs/heads/main",
-        "rev": "c138e12b609a18a3699071289e67b0148afba44d",
-        "revCount": 114,
+        "rev": "22a52192539d6f3faf7d821fa14f0a759851f03b",
+        "revCount": 115,
         "type": "git",
         "url": "https://git.cnst.dev/cnst/levee.git"
       },
