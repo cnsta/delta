@@ -1127,7 +1127,7 @@ fn reapplyRules(window: *Window) void {
     }
     if (diff.float) |on| {
         window.setFloat(on);
-        // Not placed by the user: centre it like a float at map
+        // Not placed by the user: center it like a float at map
         // (initialFloatBox), not in the tile it briefly had.
         if (on) window.float_box = geom.Rect.zero;
     }

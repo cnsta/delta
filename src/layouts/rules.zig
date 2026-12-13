@@ -310,9 +310,9 @@ pub fn preferDirectional(cand: Directional, best: ?Directional, nearest: i32, sl
 
 /// A rule's `.size`/`.position` over a float's natural box. Each value is a
 /// fraction when <= 1 (of the work area for sizes; of the free space for
-/// positions, so 0 = left/top, 0.5 = centred, 1 = right/bottom) and pixels
+/// positions, so 0 = left/top, 0.5 = centered, 1 = right/bottom) and pixels
 /// above that (positions from the work area's left/top). Without a position
-/// a resized box stays centred where it was.
+/// a resized box stays centered where it was.
 pub fn ruleBox(area: geom.Rect, natural: geom.Rect, size: ?Config.RuleSize, position: ?Config.RulePosition) geom.Rect {
     var box = natural;
 
@@ -403,7 +403,7 @@ test "sticks absorbs the pixel lost to integer subdivision" {
     try std.testing.expect(lower.tiled.top);
 }
 
-test "clamp centres a window that cannot shrink to its box" {
+test "clamp centers a window that cannot shrink to its box" {
     useDefaultConfig();
 
     const area: geom.Rect = .{ .x = 0, .y = 0, .width = 400, .height = 400 };
@@ -500,7 +500,7 @@ test "showDesktopDirection uses the tiled escape direction when not floating" {
 
 test "showDesktopDirection picks a float quadrant direction" {
     const output = testOutput(0, 0, 1000, 1000);
-    // box centre is (800, 500), output centre is (500, 500): straight right.
+    // box center is (800, 500), output center is (500, 500): straight right.
     const box: geom.Rect = .{ .x = 700, .y = 400, .width = 200, .height = 200 };
 
     try std.testing.expectEqual(
@@ -561,7 +561,7 @@ test "resizeEdges picks the grabbed quadrant's corner" {
     try std.testing.expect(resizeEdges(box, .{ .x = 290, .y = 110 }).eql(.{ .right = true, .top = true }));
     try std.testing.expect(resizeEdges(box, .{ .x = 110, .y = 190 }).eql(.{ .left = true, .bottom = true }));
     try std.testing.expect(resizeEdges(box, .{ .x = 290, .y = 190 }).eql(.{ .right = true, .bottom = true }));
-    // the centre itself belongs to the bottom-right cell.
+    // the center itself belongs to the bottom-right cell.
     try std.testing.expect(resizeEdges(box, box.center()).eql(.{ .right = true, .bottom = true }));
 }
 
@@ -636,7 +636,7 @@ test "ruleBox sizes by fraction or pixels and positions in the free space" {
 
     try std.testing.expectEqual(natural, ruleBox(area, natural, null, null));
 
-    // Half the area, centred on the natural box.
+    // Half the area, centered on the natural box.
     const half = ruleBox(area, natural, .{ .width = 0.5, .height = 0.5 }, null);
     try std.testing.expectEqual(geom.Rect{ .x = 250, .y = 155, .width = 500, .height = 250 }, half);
 

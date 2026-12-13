@@ -383,7 +383,7 @@ test "ashell's event_stream request parses" {
     try std.testing.expect(parsed.value == .event_stream);
 }
 
-test "a reply serialises to one line" {
+test "a reply serializes to one line" {
     const gpa = std.testing.allocator;
 
     const reply: Reply = .{ .workspaces = &.{
@@ -399,7 +399,7 @@ test "a reply serialises to one line" {
     try std.testing.expect(std.mem.indexOf(u8, text, "DP-3") != null);
 }
 
-test "identical state serialises identically" {
+test "identical state serializes identically" {
     const gpa = std.testing.allocator;
 
     const a: []const Window = &.{

@@ -9,6 +9,7 @@ windows go. delta is such a client, speaking `river-window-management-v1`.
 Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 
 !!! warning "Status" Usable, and I daily-drive it, but it should not be
+
 considered stable. Expect the config format to change and things to break; this
 is a spare-time hobby project. Contributions are appreciated, though forking the
 code and building something for yourself may suit you better.

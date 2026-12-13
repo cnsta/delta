@@ -564,7 +564,7 @@ in {
         message = ''
           programs.river-delta.hdr.outputs requires
           programs.river-delta.renderer = "vulkan". Other wlroots renderers
-          can't convert content to an HDR output's colour space.
+          can't convert content to an HDR output's color space.
         '';
       }
       {

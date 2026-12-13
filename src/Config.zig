@@ -948,7 +948,7 @@ test "bindings parse and resolve their keysyms" {
     try std.testing.expectEqual(@as(usize, 0), bindings[2].mods.len);
 }
 
-test "accent_color colours the border and drop preview unless they override it" {
+test "accent_color colors the border and drop preview unless they override it" {
     const gpa = std.testing.allocator;
     var report: ?[]const u8 = null;
     defer if (report) |r| gpa.free(r);

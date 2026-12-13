@@ -90,20 +90,22 @@ the kanshi config, with one profile for every combination that can be connected
 at once (kanshi needs an exact match). They also set `hdr.outputs` and each
 output's bit depth. Setting any enables kanshi.
 
-    - `enable` (default `true`): a disabled output is turned off whenever it is
-      connected.
-    - `width`, `height`: the mode's resolution.
-    - `refresh`: Hz. A string keeps an exact rate such as `"143.99"`; `null`
-      lets kanshi pick the mode's highest.
-    - `customMode`: kanshi's `mode --custom`, for a mode the output doesn't
-      advertise.
-    - `position = { x; y; }`: logical pixels; `null` lets kanshi place it.
-    - `scale` (default `1`), `transform` (`"normal"`, `"90"`, `"180"`, `"270"`,
-      `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"`).
-    - `adaptiveSync`: VRR.
-    - `hdr`: adds the output to `hdr.outputs`. HDR always renders at 10 bit.
-    - `bitDepth`: `8` (default) or `10`. 10 reduces banding in gradients even
-      in SDR.
+```text
+- `enable` (default `true`): a disabled output is turned off whenever it is
+  connected.
+- `width`, `height`: the mode's resolution.
+- `refresh`: Hz. A string keeps an exact rate such as `"143.99"`; `null`
+  lets kanshi pick the mode's highest.
+- `customMode`: kanshi's `mode --custom`, for a mode the output doesn't
+  advertise.
+- `position = { x; y; }`: logical pixels; `null` lets kanshi place it.
+- `scale` (default `1`), `transform` (`"normal"`, `"90"`, `"180"`, `"270"`,
+  `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"`).
+- `adaptiveSync`: VRR.
+- `hdr`: adds the output to `hdr.outputs`. HDR always renders at 10 bit.
+- `bitDepth`: `8` (default) or `10`. 10 reduces banding in gradients even
+  in SDR.
+```
 
 `kanshi.enable`, `kanshi.package`, `kanshi.config` : The kanshi daemon. `config`
 is generated from `outputs` when those are set. Set it yourself to write the

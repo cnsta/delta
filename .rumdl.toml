@@ -1,0 +1,10 @@
+[global]
+flavor = "mkdocs"
+line-length = 80
+
+[MD013]
+reflow = true
+
+[MD004]
+style = "dash"
+
