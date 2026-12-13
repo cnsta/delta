@@ -1,4 +1,4 @@
-# $\Delta$ delta
+# delta
 
 A window manager for [river](https://codeberg.org/river/river).
 
@@ -169,11 +169,13 @@ leaves focus where it was.
 
 An app you launch opens on the workspace you launched it from, even if you
 switched away while it was starting (`.spawn.origin_workspace`, on by default,
-for `.spawn.origin_timeout_ms` = 30 s). This covers apps started from bindings,
-`delctl action spawn` and `toggle_app`, including whatever a launcher or wrapper
-script they run starts in turn. delta matches the window through a `DELTA_SPAWN`
-variable in the app's environment, or failing that its session. Rules choosing a
-`.workspace` or `.output` still win.
+for `.spawn.origin_timeout_ms` = 30 s, restarted when the last window it placed
+closes, so an updater can hand over to the app; an app window that appears while
+the updater is still open moves over when the updater closes). This covers apps
+started from bindings, `delctl action spawn` and `toggle_app`, including
+whatever a launcher or wrapper script they run starts in turn. delta matches the
+window through a `DELTA_SPAWN` variable in the app's environment, or failing
+that its session. Rules choosing a `.workspace` or `.output` still win.
 
 ZON rather than a bespoke format: no parser to write, no dependency to add, type
 and field errors for free, and it generates cleanly from Nix.

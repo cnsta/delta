@@ -13,11 +13,20 @@ pub const Origin = struct {
     pid: i32,
     target: Target,
     deadline: i64,
+    windows: u32 = 0,
+
+    fn live(origin: Origin, now: i64) bool {
+        return origin.deadline > now;
+    }
 };
 
 pub const Match = struct {
+    token: u32,
     target: Target,
-    via: enum { env, sid },
+    via: Via,
+    place: bool,
+
+    pub const Via = enum { env, sid };
 };
 
 pub const Registry = struct {
@@ -43,25 +52,38 @@ pub const Registry = struct {
     pub fn prune(r: *Registry, now: i64) void {
         var kept: usize = 0;
         for (r.entries[0..r.len]) |origin| {
-            if (origin.deadline <= now) continue;
+            if (!origin.live(now) and origin.windows == 0) continue;
             r.entries[kept] = origin;
             kept += 1;
         }
         r.len = kept;
     }
 
-    pub fn byToken(r: *const Registry, token: u32) ?Target {
-        for (r.entries[0..r.len]) |origin| {
-            if (origin.token == token) return origin.target;
+    pub fn byToken(r: *Registry, token: u32) ?*Origin {
+        for (r.entries[0..r.len]) |*origin| {
+            if (origin.token == token) return origin;
         }
         return null;
     }
 
-    pub fn bySession(r: *const Registry, sid: i32) ?Target {
-        for (r.entries[0..r.len]) |origin| {
-            if (origin.pid == sid) return origin.target;
+    pub fn bySession(r: *Registry, sid: i32) ?*Origin {
+        for (r.entries[0..r.len]) |*origin| {
+            if (origin.pid == sid) return origin;
         }
         return null;
+    }
+
+    /// A window counts as placed by `token` (a hand-off candidate moved there).
+    pub fn claim(r: *Registry, token: u32) void {
+        if (r.byToken(token)) |origin| origin.windows += 1;
+    }
+
+    pub fn release(r: *Registry, token: u32, now: i64, timeout: u32) ?Target {
+        const origin = r.byToken(token) orelse return null;
+        origin.windows -|= 1;
+        if (origin.windows != 0) return null;
+        origin.deadline = @max(origin.deadline, now + timeout);
+        return origin.target;
     }
 
     fn removeAt(r: *Registry, i: usize) void {
@@ -69,18 +91,26 @@ pub const Registry = struct {
         r.len -= 1;
     }
 
-    /// Where a window from `pid` should open, if a live spawn started it.
+    /// Which pending spawn, if any, started a window from `pid`. A placing
+    /// match counts as one of the origin's windows: `release` it on close.
     pub fn lookup(r: *Registry, pid: i32, now: i64) ?Match {
         r.prune(now);
         if (r.len == 0 or pid <= 0) return null;
 
-        if (environToken(pid)) |token| {
-            if (r.byToken(token)) |target| return .{ .target = target, .via = .env };
-        }
-        if (sessionId(pid)) |sid| {
-            if (r.bySession(sid)) |target| return .{ .target = target, .via = .sid };
-        }
-        return null;
+        var via: Match.Via = .env;
+        const origin = found: {
+            if (environToken(pid)) |token| {
+                if (r.byToken(token)) |origin| break :found origin;
+            }
+            via = .sid;
+            if (sessionId(pid)) |sid| {
+                if (r.bySession(sid)) |origin| break :found origin;
+            }
+            return null;
+        };
+        const place = origin.live(now);
+        if (place) origin.windows += 1;
+        return .{ .token = origin.token, .target = origin.target, .via = via, .place = place };
     }
 };
 
@@ -247,20 +277,53 @@ test "origins expire, and a full registry forgets the oldest" {
     r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 1 }, .deadline = 50 }, 0);
     r.add(.{ .token = r.nextToken(), .pid = 200, .target = .scratchpad, .deadline = 80 }, 0);
 
-    try testing.expectEqual(Target{ .workspace = 1 }, r.byToken(1).?);
-    try testing.expectEqual(Target.scratchpad, r.bySession(200).?);
-    try testing.expectEqual(@as(?Target, null), r.byToken(3));
+    try testing.expectEqual(Target{ .workspace = 1 }, r.byToken(1).?.target);
+    try testing.expectEqual(Target.scratchpad, r.bySession(200).?.target);
+    try testing.expectEqual(@as(?*Origin, null), r.byToken(3));
 
     r.prune(50);
-    try testing.expectEqual(@as(?Target, null), r.byToken(1));
+    try testing.expectEqual(@as(?*Origin, null), r.byToken(1));
     try testing.expectEqual(@as(usize, 1), r.len);
 
     for (0..Registry.capacity) |i| {
         r.add(.{ .token = r.nextToken(), .pid = @intCast(1000 + i), .target = .{ .workspace = 2 }, .deadline = 1000 }, 60);
     }
     try testing.expectEqual(@as(usize, Registry.capacity), r.len);
-    try testing.expectEqual(@as(?Target, null), r.byToken(2));
+    try testing.expectEqual(@as(?*Origin, null), r.byToken(2));
     try testing.expect(r.byToken(3) != null);
+}
+
+test "placed windows keep an origin past its deadline; the last close re-arms it" {
+    var r: Registry = .{};
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 3 }, .deadline = 30 }, 0);
+    // Two windows placed (updater + a second one), as `lookup` counts them.
+    r.claim(1);
+    r.claim(1);
+
+    // Past the deadline: kept, but no longer placing.
+    r.prune(500);
+    try testing.expectEqual(@as(usize, 1), r.len);
+    try testing.expect(!r.byToken(1).?.live(500));
+
+    // The first close is not a hand-off yet.
+    try testing.expectEqual(@as(?Target, null), r.release(1, 500, 30));
+    try testing.expect(!r.byToken(1).?.live(500));
+
+    // The last close is: it reports the target and re-arms.
+    try testing.expectEqual(Target{ .workspace = 3 }, r.release(1, 510, 30).?);
+    try testing.expect(r.byToken(1).?.live(520));
+    r.prune(540);
+    try testing.expectEqual(@as(usize, 0), r.len);
+}
+
+test "a release never shortens the deadline or underflows" {
+    var r: Registry = .{};
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .scratchpad, .deadline = 1000, .windows = 1 }, 0);
+    try testing.expect(r.release(1, 10, 30) != null);
+    try testing.expectEqual(@as(i64, 1000), r.entries[0].deadline);
+    _ = r.release(1, 20, 30);
+    try testing.expectEqual(@as(u32, 0), r.entries[0].windows);
+    try testing.expectEqual(@as(?Target, null), r.release(99, 20, 30));
 }
 
 test "a lookup with nothing pending reads nothing" {

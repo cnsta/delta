@@ -12,6 +12,7 @@ const list = @import("util/list.zig");
 const string = @import("util/string.zig");
 const animation = @import("util/animation.zig");
 const seatpick = @import("util/seatpick.zig");
+const spawnorigin = @import("util/spawnorigin.zig");
 
 const layouts = @import("layouts/layout.zig");
 const rules = @import("layouts/rules.zig");
@@ -88,6 +89,8 @@ identifier_len: u8 = 0,
 app_id: ?[]const u8 = null,
 title: ?[]const u8 = null,
 pid: ?i32 = null,
+spawn_token: ?u32 = null,
+handoff: ?struct { token: u32, mapped: i64 } = null,
 
 decoration_hint: ?river.WindowV1.DecorationHint = null,
 presentation_hint: ?river.OutputV1.PresentationMode = null,
@@ -174,6 +177,12 @@ pub fn maybeDestroy(window: *Window) void {
     window.fade = null;
     window.destroyDropPreview();
 
+    if (window.spawn_token) |token| {
+        if (wm.spawn_origins.release(token, wm.millis(), wm.config.spawn.origin_timeout_ms)) |target| {
+            window.handOff(token, target);
+        }
+    }
+
     var seats = list.safeIterator(Seat, .link, &wm.seats);
     while (seats.next()) |seat| seat.forgetWindow(window);
 
@@ -210,6 +219,12 @@ fn spawnOrigin(window: *Window) ?*Workspace {
     if (!wm.config.spawn.origin_workspace) return null;
     const pid = window.pid orelse return null;
     const match = wm.spawn_origins.lookup(pid, wm.millis()) orelse return null;
+    if (!match.place) {
+        window.handoff = .{ .token = match.token, .mapped = wm.millis() };
+        log.debug("spawn origin: {s} is a hand-off candidate (via {t})", .{ window.identifier(), match.via });
+        return null;
+    }
+    window.spawn_token = match.token;
 
     const ws = switch (match.target) {
         .workspace => |id| Workspace.getOrCreate(id),
@@ -218,6 +233,34 @@ fn spawnOrigin(window: *Window) ?*Workspace {
     // Workspace 0 is the scratchpad.
     log.debug("spawn origin: {s} -> workspace {d} (via {t})", .{ window.identifier(), ws.id, match.via });
     return ws;
+}
+
+fn handOff(window: *Window, token: u32, target: spawnorigin.Target) void {
+    const id = switch (target) {
+        .workspace => |id| id,
+        // A scratchpad launch keeps its candidates where they mapped.
+        .scratchpad => return,
+    };
+    const here = window.workspace orelse return;
+    const move = wm.config.spawn.origin_workspace and here.id == id and here != &wm.scratchpad;
+    const now = wm.millis();
+
+    var it = list.safeIterator(Window, .link, &wm.windows);
+    while (it.next()) |other| {
+        const pending = other.handoff orelse continue;
+        if (other == window or pending.token != token) continue;
+        other.handoff = null;
+
+        if (!move or other.manual.workspace) continue;
+        if (now - pending.mapped > wm.config.spawn.origin_timeout_ms) continue;
+        const ws = other.workspace orelse continue;
+        if (ws.id == id or ws == &wm.scratchpad) continue;
+
+        log.debug("spawn origin: {s} handed off to workspace {d}", .{ other.identifier(), id });
+        other.moveByRule(Workspace.getOrCreate(id));
+        other.spawn_token = token;
+        wm.spawn_origins.claim(token);
+    }
 }
 
 pub fn setWorkspace(window: *Window, target: *Workspace) void {
