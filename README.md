@@ -1,6 +1,7 @@
 # delta
 
-A window manager for [River](https://codeberg.org/river/river). Visit the
+A window manager for the [River](https://codeberg.org/river/river) compositor,
+made by Isaac Freund. Visit the delta
 [documentations](https://docs.cnst.dev/delta) for further information about
 features and configuration options.
 
