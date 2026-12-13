@@ -1,6 +1,7 @@
 # delta
 
-A window manager for [river](https://codeberg.org/river/river).
+A window manager for the [River](https://codeberg.org/river/river) wayland
+compositor.
 
 River 0.5 splits the compositor from the window manager: river handles
 rendering, input and output configuration, and a separate client decides where
@@ -11,8 +12,7 @@ Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 !!! warning "Status"
     Usable, and I daily-drive it, but it should not be considered stable.
     Expect the config format to change and things to break; this is a spare-time
-    hobby project. Contributions are appreciated, though forking the code and
-    building something for yourself may suit you better.
+    hobby project.
 
 ## What works
 
