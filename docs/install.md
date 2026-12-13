@@ -34,8 +34,8 @@ river -c /path/to/delta-wm
 ## Nix
 
 The flake exposes `packages.delta-wm`, `packages.river` (river from upstream
-main with the Vulkan renderer available and two patches),
-`overlays.default`, `lib.withDelta` (see [Integrations](integrations.md)) and
+main with the Vulkan renderer available and two patches), `overlays.default`,
+`lib.withDelta` (see [Integrations](integrations.md)) and
 `nixosModules.default`.
 
 ```nix
@@ -52,8 +52,7 @@ main with the Vulkan renderer available and two patches),
 }
 ```
 
-The module sets up a whole systemd user session; see
-[NixOS module](nixos.md).
+The module sets up a whole systemd user session; see [NixOS module](nixos.md).
 
 The flake's river carries two patches:
 

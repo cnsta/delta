@@ -25,12 +25,10 @@ Every matching rule applies, with later rules winning per field.
 
 ## Matching
 
-`.matches`
-:   A list of matchers; any one matching is enough. An empty list matches
-    every window.
+`.matches` : A list of matchers; any one matching is enough. An empty list
+matches every window.
 
-`.excludes`
-:   A list of matchers; none may match.
+`.excludes` : A list of matchers; none may match.
 
 A matcher has any of:
 
@@ -48,40 +46,32 @@ float by default. This is a built-in rule that runs before yours, so
 
 `.float`, `.fullscreen`
 
-`.workspace`
-:   1 to 9.
+`.workspace` : 1 to 9.
 
-`.output`
-:   An output name glob. The window opens on that output's current workspace.
+`.output` : An output name glob. The window opens on that output's current
+workspace.
 
-`.size = .{ .width, .height }`
-:   Floating size, used when the window first floats. Values ≤ 1 are fractions
-    of the work area; larger values are pixels.
+`.size = .{ .width, .height }` : Floating size, used when the window first
+floats. Values ≤ 1 are fractions of the work area; larger values are pixels.
 
-`.position = .{ .x, .y }`
-:   Floating position. Values ≤ 1 are fractions of the free space (0 =
-    left/top, 0.5 = centred, 1 = right/bottom); larger values are pixels. With
-    no `.position` the window is centred.
+`.position = .{ .x, .y }` : Floating position. Values ≤ 1 are fractions of the
+free space (0 = left/top, 0.5 = centred, 1 = right/bottom); larger values are
+pixels. With no `.position` the window is centred.
 
-`.border = false`
-:   No border and no inset.
+`.border = false` : No border and no inset.
 
-`.scratchpad = true`
-:   Open in the scratchpad.
+`.scratchpad = true` : Open in the scratchpad.
 
-`.sticky`
-:   The floating window follows its output's workspace.
+`.sticky` : The floating window follows its output's workspace.
 
-`.focused`, `.warp`
-:   Whether the window takes focus, and whether the pointer warps to it, when
-    it maps.
+`.focused`, `.warp` : Whether the window takes focus, and whether the pointer
+warps to it, when it maps.
 
 ## When rules apply
 
-Rules are evaluated again whenever a window changes its app_id, title or
-parent, or becomes (or stops being) a dialog. GTK often sends its fixed size
-only after the window has opened. A window that a rule floats after it opened
-is centred.
+Rules are evaluated again whenever a window changes its app_id, title or parent,
+or becomes (or stops being) a dialog. GTK often sends its fixed size only after
+the window has opened. A window that a rule floats after it opened is centred.
 
 `.float`, `.fullscreen`, `.workspace`, `.output`, `.scratchpad` and `.sticky`
 follow when their outcome changes, but not once you have changed that property
@@ -93,21 +83,20 @@ elsewhere leaves focus where it was.
 
 An app you launch opens on the workspace you launched it from, even if you
 switched away while it was starting. This covers apps started from bindings,
-`delctl action spawn` and `toggle_app`, including whatever a launcher or
-wrapper script they run starts in turn. Rules choosing a `.workspace` or
-`.output` still win. A window opening on a hidden workspace doesn't take focus.
+`delctl action spawn` and `toggle_app`, including whatever a launcher or wrapper
+script they run starts in turn. Rules choosing a `.workspace` or `.output` still
+win. A window opening on a hidden workspace doesn't take focus.
 
-The origin holds for `.spawn.origin_timeout_ms` (default 30 s) after the
-launch. The timer restarts when the last window it placed closes, so an updater
-can hand over to the app. An app window that appears while the updater is
-still open moves over when the updater closes.
+The origin holds for `.spawn.origin_timeout_ms` (default 30 s) after the launch.
+The timer restarts when the last window it placed closes, so an updater can hand
+over to the app. An app window that appears while the updater is still open
+moves over when the updater closes.
 
 delta matches a window to its launch through a `DELTA_SPAWN` variable in the
 app's environment, or failing that its session. X11 apps match too.
 
 Turn it off with `.spawn = .{ .origin_workspace = false }`.
 
-!!! note "Known miss"
-    A single-instance app relaunched within the timeout from another workspace
-    opens where its first launch was, because the window belongs to the first
-    process.
+!!! note "Known miss" A single-instance app relaunched within the timeout from
+another workspace opens where its first launch was, because the window belongs
+to the first process.

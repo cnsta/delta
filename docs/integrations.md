@@ -2,9 +2,9 @@
 
 ## Bars, launchers and lock screens
 
-delta supports river's layer shell, so bars, launchers, notification daemons
-and lock screens work as on any wlroots compositor. Exclusive layers (bars)
-reserve space, and `.gaps.bar` sets the gap next to them (see
+delta supports river's layer shell, so bars, launchers, notification daemons and
+lock screens work as on any wlroots compositor. Exclusive layers (bars) reserve
+space, and `.gaps.bar` sets the gap next to them (see
 [Reference](config/reference.md#look)).
 
 ## ashell
@@ -19,8 +19,8 @@ environment.systemPackages = [
 ];
 ```
 
-The backend talks to delta over the same socket as [`delctl`](delctl.md), and
-is picked when that socket exists.
+The backend talks to delta over the same socket as [`delctl`](delctl.md), and is
+picked when that socket exists.
 
 ## levee
 

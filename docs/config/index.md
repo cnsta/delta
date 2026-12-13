@@ -37,8 +37,8 @@ commented starting point.
 
 ## Reloading
 
-delta watches the file and reloads it when you save. Bindings, the keymap,
-input devices and the cursor theme are applied live.
+delta watches the file and reloads it when you save. Bindings, the keymap, input
+devices and the cursor theme are applied live.
 
 If the new file has an error, delta logs it, **keeps the running
 configuration**, and runs `.on_error` with the message as its last argument:
