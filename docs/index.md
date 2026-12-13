@@ -8,11 +8,11 @@ windows go. delta is such a client, speaking `river-window-management-v1`.
 
 Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 
-!!! warning "Status" Usable, and I daily-drive it, but it should not be
-
-considered stable. Expect the config format to change and things to break; this
-is a spare-time hobby project. Contributions are appreciated, though forking the
-code and building something for yourself may suit you better.
+!!! warning "Status"
+    Usable, and I daily-drive it, but it should not be considered stable.
+    Expect the config format to change and things to break; this is a spare-time
+    hobby project. Contributions are appreciated, though forking the code and
+    building something for yourself may suit you better.
 
 ## What works
 
@@ -20,7 +20,8 @@ code and building something for yourself may suit you better.
   tile on the pointer's side. Splits follow the tile's shape unless you flip one
   with `toggle_split`. Drag a tile to move it; a preview shows where it lands.
 - **Windows:** floating, fullscreen, sticky floats, dropdown apps
-  (`toggle_app`), keyboard and pointer resize, [window rules](config/rules.md).
+  (`toggle_app`), keyboard and pointer resize,
+  [window rules](config/rules.md).
 - **Workspaces:** next/previous and back-and-forth. Picking one shown on another
   monitor swaps the two. A global scratchpad: ++super+tab++ shows it,
   ++super+shift+s++ sends a window in or back.
