@@ -981,7 +981,6 @@ fn setupDefaultKeyBindings(seat: *Seat) void {
     XkbBinding.create(seat, mod, .w, .{ .spawn = &.{"zen"} });
     XkbBinding.create(seat, mod_shift, .w, .{ .spawn = &.{ "zen", "--private-window" } });
     XkbBinding.create(seat, mod, .e, .{ .spawn = &.{"nautilus"} });
-    XkbBinding.create(seat, mod_shift, .l, .{ .spawn = &.{"levee"} });
     XkbBinding.create(seat, mod, .i, .{ .spawn = &.{"byt"} });
 
     XkbBinding.create(seat, mod, .q, .close);
