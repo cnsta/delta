@@ -105,9 +105,10 @@ still open moves over when the updater closes.
 delta matches a window to its launch through a `DELTA_SPAWN` variable in the
 app's environment, or failing that its session. X11 apps match too.
 
-Turn it off with `.spawn = .{ .origin_workspace = false }`.
+A single-instance app (a browser, say) launched again from another workspace
+hands the request to its running process, so the new window can't be told
+apart by its environment. When an app that already has a window open shows
+another while a newer launch hasn't shown anything yet, delta doesn't guess:
+the window opens where you are.
 
-!!! note "Known miss"
-    A single-instance app relaunched within the timeout from another workspace
-    opens where its first launch was, because the window belongs to the first
-    process.
+Turn it off with `.spawn = .{ .origin_workspace = false }`.

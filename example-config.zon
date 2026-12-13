@@ -116,7 +116,8 @@
     // its windows closes (an updater handing over to the app; an app window
     // shown before the updater closes moves over when it does). Window rules
     // (.workspace, .output) still win. A window opening on a hidden workspace
-    // doesn't take focus.
+    // doesn't take focus. Launching an app that's already running (a browser)
+    // from another workspace opens its new window where you are.
     .spawn = .{
         .origin_workspace = true,
         .origin_timeout_ms = 30000,

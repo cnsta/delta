@@ -90,7 +90,8 @@ app_id: ?[]const u8 = null,
 title: ?[]const u8 = null,
 pid: ?i32 = null,
 spawn_token: ?u32 = null,
-handoff: ?struct { token: u32, mapped: i64 } = null,
+handoff: ?u32 = null,
+mapped_at: ?i64 = null,
 
 decoration_hint: ?river.WindowV1.DecorationHint = null,
 presentation_hint: ?river.OutputV1.PresentationMode = null,
@@ -218,13 +219,19 @@ fn initialWorkspace(window: *Window) *Workspace {
 fn spawnOrigin(window: *Window) ?*Workspace {
     if (!wm.config.spawn.origin_workspace) return null;
     const pid = window.pid orelse return null;
-    const match = wm.spawn_origins.lookup(pid, wm.millis()) orelse return null;
-    if (!match.place) {
-        window.handoff = .{ .token = match.token, .mapped = wm.millis() };
-        log.debug("spawn origin: {s} is a hand-off candidate (via {t})", .{ window.identifier(), match.via });
-        return null;
+    const match = wm.spawn_origins.lookup(pid, wm.millis(), window.establishedSince(pid)) orelse return null;
+    switch (match.action) {
+        .place => window.spawn_token = match.token,
+        .candidate => {
+            window.handoff = match.token;
+            log.debug("spawn origin: {s} is a hand-off candidate (via {t})", .{ window.identifier(), match.via });
+            return null;
+        },
+        .ambiguous => {
+            log.debug("spawn origin: {s} is ambiguous (via {t})", .{ window.identifier(), match.via });
+            return null;
+        },
     }
-    window.spawn_token = match.token;
 
     const ws = switch (match.target) {
         .workspace => |id| Workspace.getOrCreate(id),
@@ -248,11 +255,11 @@ fn handOff(window: *Window, token: u32, target: spawnorigin.Target) void {
     var it = list.safeIterator(Window, .link, &wm.windows);
     while (it.next()) |other| {
         const pending = other.handoff orelse continue;
-        if (other == window or pending.token != token) continue;
+        if (other == window or pending != token) continue;
         other.handoff = null;
 
         if (!move or other.manual.workspace) continue;
-        if (now - pending.mapped > wm.config.spawn.origin_timeout_ms) continue;
+        if (now - (other.mapped_at orelse now) > wm.config.spawn.origin_timeout_ms) continue;
         const ws = other.workspace orelse continue;
         if (ws.id == id or ws == &wm.scratchpad) continue;
 
@@ -984,9 +991,23 @@ pub fn visible(window: *const Window) bool {
     return ws.visible();
 }
 
+/// When the earliest other open window of `pid` mapped, if any.
+fn establishedSince(window: *const Window, pid: i32) ?i64 {
+    var since: ?i64 = null;
+    var it = wm.windows.iterator(.forward);
+    while (it.next()) |other| {
+        if (other == window or other.closed) continue;
+        if ((other.pid orelse continue) != pid) continue;
+        const at = other.mapped_at orelse continue;
+        since = if (since) |s| @min(s, at) else at;
+    }
+    return since;
+}
+
 pub fn manage(window: *Window) void {
     if (window.new) {
         window.new = false;
+        window.mapped_at = wm.millis();
 
         window.obj.setCapabilities(capabilities);
 

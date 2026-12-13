@@ -46,6 +46,7 @@ pub fn spawn(argv: []const []const u8) void {
             .token = token.?,
             .pid = @intCast(rc),
             .target = target,
+            .issued = wm.millis(),
             .deadline = wm.millis() + wm.config.spawn.origin_timeout_ms,
         }, wm.millis());
         return;

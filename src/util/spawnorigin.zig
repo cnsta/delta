@@ -12,8 +12,10 @@ pub const Origin = struct {
     token: u32,
     pid: i32,
     target: Target,
+    issued: i64,
     deadline: i64,
     windows: u32 = 0,
+    placed: bool = false,
 
     fn live(origin: Origin, now: i64) bool {
         return origin.deadline > now;
@@ -24,9 +26,10 @@ pub const Match = struct {
     token: u32,
     target: Target,
     via: Via,
-    place: bool,
+    action: Action,
 
     pub const Via = enum { env, sid };
+    pub const Action = enum { place, candidate, ambiguous };
 };
 
 pub const Registry = struct {
@@ -75,7 +78,19 @@ pub const Registry = struct {
 
     /// A window counts as placed by `token` (a hand-off candidate moved there).
     pub fn claim(r: *Registry, token: u32) void {
-        if (r.byToken(token)) |origin| origin.windows += 1;
+        const origin = r.byToken(token) orelse return;
+        origin.windows += 1;
+        origin.placed = true;
+    }
+
+    /// An active launch other than `except`, issued after `since`, that
+    /// hasn't placed a window yet.
+    pub fn unresolvedSince(r: *const Registry, since: i64, now: i64, except: u32) bool {
+        for (r.entries[0..r.len]) |origin| {
+            if (origin.token == except or origin.placed) continue;
+            if (origin.live(now) and origin.issued > since) return true;
+        }
+        return false;
     }
 
     pub fn release(r: *Registry, token: u32, now: i64, timeout: u32) ?Target {
@@ -93,7 +108,8 @@ pub const Registry = struct {
 
     /// Which pending spawn, if any, started a window from `pid`. A placing
     /// match counts as one of the origin's windows: `release` it on close.
-    pub fn lookup(r: *Registry, pid: i32, now: i64) ?Match {
+    /// `established`: when the earliest other open window of `pid` mapped.
+    pub fn lookup(r: *Registry, pid: i32, now: i64, established: ?i64) ?Match {
         r.prune(now);
         if (r.len == 0 or pid <= 0) return null;
 
@@ -108,9 +124,17 @@ pub const Registry = struct {
             }
             return null;
         };
-        const place = origin.live(now);
-        if (place) origin.windows += 1;
-        return .{ .token = origin.token, .target = origin.target, .via = via, .place = place };
+        const action: Match.Action = action: {
+            if (established) |since| {
+                if (r.unresolvedSince(since, now, origin.token)) break :action .ambiguous;
+            }
+            break :action if (origin.live(now)) .place else .candidate;
+        };
+        if (action == .place) {
+            origin.windows += 1;
+            origin.placed = true;
+        }
+        return .{ .token = origin.token, .target = origin.target, .via = via, .action = action };
     }
 };
 
@@ -274,8 +298,8 @@ test "the session id is read past a command name with spaces and parens" {
 
 test "origins expire, and a full registry forgets the oldest" {
     var r: Registry = .{};
-    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 1 }, .deadline = 50 }, 0);
-    r.add(.{ .token = r.nextToken(), .pid = 200, .target = .scratchpad, .deadline = 80 }, 0);
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 1 }, .issued = 0, .deadline = 50 }, 0);
+    r.add(.{ .token = r.nextToken(), .pid = 200, .target = .scratchpad, .issued = 0, .deadline = 80 }, 0);
 
     try testing.expectEqual(Target{ .workspace = 1 }, r.byToken(1).?.target);
     try testing.expectEqual(Target.scratchpad, r.bySession(200).?.target);
@@ -286,7 +310,7 @@ test "origins expire, and a full registry forgets the oldest" {
     try testing.expectEqual(@as(usize, 1), r.len);
 
     for (0..Registry.capacity) |i| {
-        r.add(.{ .token = r.nextToken(), .pid = @intCast(1000 + i), .target = .{ .workspace = 2 }, .deadline = 1000 }, 60);
+        r.add(.{ .token = r.nextToken(), .pid = @intCast(1000 + i), .target = .{ .workspace = 2 }, .issued = 60, .deadline = 1000 }, 60);
     }
     try testing.expectEqual(@as(usize, Registry.capacity), r.len);
     try testing.expectEqual(@as(?*Origin, null), r.byToken(2));
@@ -295,7 +319,7 @@ test "origins expire, and a full registry forgets the oldest" {
 
 test "placed windows keep an origin past its deadline; the last close re-arms it" {
     var r: Registry = .{};
-    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 3 }, .deadline = 30 }, 0);
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 3 }, .issued = 0, .deadline = 30 }, 0);
     // Two windows placed (updater + a second one), as `lookup` counts them.
     r.claim(1);
     r.claim(1);
@@ -318,7 +342,7 @@ test "placed windows keep an origin past its deadline; the last close re-arms it
 
 test "a release never shortens the deadline or underflows" {
     var r: Registry = .{};
-    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .scratchpad, .deadline = 1000, .windows = 1 }, 0);
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .scratchpad, .issued = 0, .deadline = 1000, .windows = 1 }, 0);
     try testing.expect(r.release(1, 10, 30) != null);
     try testing.expectEqual(@as(i64, 1000), r.entries[0].deadline);
     _ = r.release(1, 20, 30);
@@ -326,9 +350,30 @@ test "a release never shortens the deadline or underflows" {
     try testing.expectEqual(@as(?Target, null), r.release(99, 20, 30));
 }
 
+test "only a newer launch that hasn't shown a window makes a window ambiguous" {
+    var r: Registry = .{};
+    // A: the running instance's launch, window mapped at 10.
+    r.add(.{ .token = r.nextToken(), .pid = 100, .target = .{ .workspace = 1 }, .issued = 0, .deadline = 30 }, 0);
+    r.claim(1);
+    try testing.expect(!r.unresolvedSince(10, 12, 1));
+
+    // B: launched at 15 from another workspace, no window yet.
+    r.add(.{ .token = r.nextToken(), .pid = 200, .target = .{ .workspace = 2 }, .issued = 15, .deadline = 45 }, 15);
+    try testing.expect(r.unresolvedSince(10, 16, 1));
+    // Not before the instance had a window, not for B itself, not once
+    // expired.
+    try testing.expect(!r.unresolvedSince(20, 16, 1));
+    try testing.expect(!r.unresolvedSince(10, 16, 2));
+    try testing.expect(!r.unresolvedSince(10, 45, 1));
+
+    // Once B shows its own window, it no longer competes.
+    r.claim(2);
+    try testing.expect(!r.unresolvedSince(10, 16, 1));
+}
+
 test "a lookup with nothing pending reads nothing" {
     var r: Registry = .{};
-    try testing.expectEqual(@as(?Match, null), r.lookup(std.os.linux.getpid(), 0));
+    try testing.expectEqual(@as(?Match, null), r.lookup(std.os.linux.getpid(), 0, null));
 }
 
 test "a live process's own environment and session are readable" {
