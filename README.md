@@ -1,7 +1,7 @@
 # delta
 
 A window manager for the [River](https://codeberg.org/river/river) compositor.
-Visit the delta [documentations](https://docs.cnst.dev/delta) for further
+Visit the delta [documentation](https://docs.cnst.dev/delta) for further
 information about features and configuration options.
 
 River 0.5 splits the compositor from the window manager: river handles
