@@ -1,0 +1,19 @@
+/* delta's default accent_color, 0x4c7a5d. The palettes set primary/accent =
+   "custom" in zensical.toml, which makes the theme read these. */
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #4c7a5d;
+  --md-primary-fg-color--light: #6a9a7b;
+  --md-primary-fg-color--dark: #3a5e47;
+  --md-primary-bg-color: #ffffff;
+  --md-primary-bg-color--light: #ffffffb3;
+  --md-accent-fg-color: #3a5e47;
+  --md-accent-fg-color--transparent: #4c7a5d1a;
+  --md-typeset-a-color: #3a6e4d;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #9cc8ad;
+  --md-accent-fg-color--transparent: #83b5981a;
+  --md-typeset-a-color: #83b598;
+}

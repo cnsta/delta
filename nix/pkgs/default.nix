@@ -10,4 +10,5 @@ lib.makeScope newScope (self: {
   zigDeps = self.callPackage ./zig-deps.nix {};
   river = self.callPackage ./river/package.nix {};
   delta-wm = self.callPackage ./delta/package.nix {};
+  docs = self.callPackage ./docs.nix {};
 })

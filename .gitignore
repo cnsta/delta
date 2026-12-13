@@ -5,3 +5,5 @@ zig-pkg/
 .envrc.local
 result
 result-*
+/site/
+/.cache/

@@ -1,0 +1,85 @@
+# Docs site, served at https://docs.cnst.dev/delta/.
+# Build: `nix build .#docs` (or `zensical build --strict` / `zensical serve`).
+[project]
+site_name = "delta"
+site_description = "A window manager for river"
+site_url = "https://docs.cnst.dev/delta/"
+repo_url = "https://git.cnst.dev/cnst/delta"
+repo_name = "cnst/delta"
+edit_uri = "src/branch/main/docs/"
+copyright = "delta is 0BSD licensed"
+
+nav = [
+  { "Overview" = "index.md" },
+  { "Installation" = "install.md" },
+  { "NixOS module" = "nixos.md" },
+  { "Configuration" = [
+    "config/index.md",
+    { "Reference" = "config/reference.md" },
+    { "Bindings and actions" = "config/bindings.md" },
+    { "Window rules" = "config/rules.md" },
+  ] },
+  { "delctl" = "delctl.md" },
+  { "Integrations" = "integrations.md" },
+  { "Design" = "design.md" },
+]
+
+extra_css = ["stylesheets/delta.css"]
+
+[project.theme]
+language = "en"
+# No Google Fonts: system fonts, nothing fetched from third parties.
+font = false
+features = [
+  "content.action.view",
+  "content.code.copy",
+  "content.code.select",
+  "content.tabs.link",
+  "navigation.footer",
+  "navigation.indexes",
+  "navigation.instant",
+  "navigation.path",
+  "navigation.sections",
+  "navigation.top",
+  "navigation.tracking",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+primary = "custom"
+accent = "custom"
+media = "(prefers-color-scheme)"
+toggle.icon = "lucide/sun-moon"
+toggle.name = "Switch to light mode"
+
+[[project.theme.palette]]
+primary = "custom"
+accent = "custom"
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+primary = "custom"
+accent = "custom"
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to system preference"
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+def_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.highlight.anchor_linenums = true
+pymdownx.highlight.line_spans = "__span"
+pymdownx.highlight.pygments_lang_class = true
+pymdownx.inlinehilite = {}
+pymdownx.keys = {}
+pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
+pymdownx.tabbed.combine_header_slug = true

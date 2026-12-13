@@ -63,7 +63,7 @@
     packages = forAllPlatforms (pkgs: let
       scope = pkgs.callPackage ./nix/pkgs {riverSrc = river;};
     in {
-      inherit (scope) river delta-wm;
+      inherit (scope) river delta-wm docs;
       default = scope.delta-wm;
     });
 
