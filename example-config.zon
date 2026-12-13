@@ -109,6 +109,17 @@
         .curve = .ease_out,
     },
 
+    // A launched app opens on the workspace you launched it from, even if you
+    // switched away while it was starting. This covers its windows (splash
+    // included) and anything it, a wrapper script or a launcher like fuzzel
+    // starts, for .origin_timeout_ms after the launch. Window rules
+    // (.workspace, .output) still win. A window opening on a hidden workspace
+    // doesn't take focus.
+    .spawn = .{
+        .origin_workspace = true,
+        .origin_timeout_ms = 30000,
+    },
+
     // Runs when a reload fails, with the diagnostic as its last argument.
     .on_error = .{ "notify-send", "delta: config error" },
 

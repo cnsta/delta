@@ -200,7 +200,24 @@ fn initialWorkspace(window: *Window) *Workspace {
     if (window.parent) |parent| {
         if (parent.workspace) |ws| return ws;
     }
+    if (window.spawnOrigin()) |ws| return ws;
     return Workspace.forNewWindow();
+}
+
+/// The workspace this window's spawn was launched from, if it is still
+/// pending (the user may have switched away while the app started).
+fn spawnOrigin(window: *Window) ?*Workspace {
+    if (!wm.config.spawn.origin_workspace) return null;
+    const pid = window.pid orelse return null;
+    const match = wm.spawn_origins.lookup(pid, wm.millis()) orelse return null;
+
+    const ws = switch (match.target) {
+        .workspace => |id| Workspace.getOrCreate(id),
+        .scratchpad => &wm.scratchpad,
+    };
+    // Workspace 0 is the scratchpad.
+    log.debug("spawn origin: {s} -> workspace {d} (via {t})", .{ window.identifier(), ws.id, match.via });
+    return ws;
 }
 
 pub fn setWorkspace(window: *Window, target: *Workspace) void {

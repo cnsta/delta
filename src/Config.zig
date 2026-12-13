@@ -20,6 +20,7 @@ drop_preview: DropPreview = .{},
 input: Input = .{},
 layout: Layout = .{},
 animation: Animation = .{},
+spawn: Spawn = .{},
 
 modifier: Modifier = .super,
 bindings: ?[]const Binding = null,
@@ -45,6 +46,11 @@ pub const Border = struct {
 
 pub const DropPreview = struct {
     color: ?u24 = null,
+};
+
+pub const Spawn = struct {
+    origin_workspace: bool = true,
+    origin_timeout_ms: u32 = 30_000,
 };
 
 pub fn focusedBorder(config: *const Config) u24 {
@@ -675,7 +681,21 @@ test "an empty config is all defaults" {
 
     try std.testing.expectEqual(@as(i32, 8), loaded.config.gaps.between);
     try std.testing.expectEqual(Cursor.Warp.focus, loaded.config.input.cursor.warp);
+    try std.testing.expect(loaded.config.spawn.origin_workspace);
+    try std.testing.expectEqual(@as(u32, 30_000), loaded.config.spawn.origin_timeout_ms);
     try std.testing.expect(report == null);
+}
+
+test "spawn origin can be turned off or shortened" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+    defer if (report) |r| gpa.free(r);
+
+    var loaded = (try parse(gpa, ".{ .spawn = .{ .origin_workspace = false, .origin_timeout_ms = 5000 } }", &report)).?;
+    defer loaded.deinit();
+
+    try std.testing.expect(!loaded.config.spawn.origin_workspace);
+    try std.testing.expectEqual(@as(u32, 5000), loaded.config.spawn.origin_timeout_ms);
 }
 
 test "a partial config leaves the rest at defaults" {

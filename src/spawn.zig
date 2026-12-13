@@ -1,6 +1,8 @@
 const std = @import("std");
 const posix = std.posix;
 const wm = &@import("Delta.zig").instance;
+const Workspace = @import("Workspace.zig");
+const spawnorigin = @import("util/spawnorigin.zig");
 const log = std.log.scoped(.action);
 
 const default_path = "/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin";
@@ -18,7 +20,9 @@ pub fn spawn(argv: []const []const u8) void {
         child_argv[i] = dup.ptr;
     }
 
-    const env_block = wm.child_env.createPosixBlock(a, .{}) catch return oom(argv[0]);
+    const origin = originTarget();
+    const token = if (origin != null) wm.spawn_origins.nextToken() else null;
+    const env_block = envBlock(a, token) catch return oom(argv[0]);
     const candidates = resolve(a, argv[0]) catch return oom(argv[0]);
     if (candidates.len == 0) {
         log.err("cannot spawn {s}: PATH is empty", .{argv[0]});
@@ -38,6 +42,12 @@ pub fn spawn(argv: []const []const u8) void {
         // The pid lets a window's `mapped … pid=` debug line be traced back
         // to the spawn that produced it.
         log.info("spawning {s} (pid {d})", .{ argv[0], rc });
+        if (origin) |target| wm.spawn_origins.add(.{
+            .token = token.?,
+            .pid = @intCast(rc),
+            .target = target,
+            .deadline = wm.millis() + wm.config.spawn.origin_timeout_ms,
+        }, wm.millis());
         return;
     }
     _ = std.c.setsid();
@@ -57,10 +67,35 @@ pub fn spawn(argv: []const []const u8) void {
     _ = linux.close_range(3, std.math.maxInt(linux.fd_t), .{ .UNSHARE = false, .CLOEXEC = false });
 
     for (candidates) |path| {
-        _ = posix.system.execve(path, child_argv.ptr, env_block.slice.ptr);
+        _ = posix.system.execve(path, child_argv.ptr, env_block.ptr);
     }
 
     posix.system.exit(127);
+}
+
+fn originTarget() ?spawnorigin.Target {
+    const config = wm.config.spawn;
+    if (!config.origin_workspace or config.origin_timeout_ms == 0) return null;
+
+    const ws: *Workspace = blk: {
+        if (wm.activeSeat()) |seat| {
+            if (seat.output) |output| break :blk output.activeWorkspace();
+        }
+        const output = wm.outputs.first() orelse return null;
+        break :blk output.workspace;
+    };
+    if (ws == &wm.scratchpad) return .scratchpad;
+    return .{ .workspace = ws.id };
+}
+
+fn envBlock(a: std.mem.Allocator, token: ?u32) ![:null]const ?[*:0]const u8 {
+    const base = (try wm.child_env.createPosixBlock(a, .{})).slice;
+    const t = token orelse return base;
+
+    const out = try a.allocSentinel(?[*:0]const u8, base.len + 1, null);
+    @memcpy(out[0..base.len], base);
+    out[base.len] = (try std.fmt.allocPrintSentinel(a, "{s}={d}", .{ spawnorigin.env_key, t }, 0)).ptr;
+    return out;
 }
 
 fn resolve(a: std.mem.Allocator, name: []const u8) ![]const [*:0]const u8 {

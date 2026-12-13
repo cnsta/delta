@@ -15,6 +15,7 @@ const OutputHead = @import("OutputHead.zig");
 const Libinput = @import("Libinput.zig");
 const Keyboard = @import("Keyboard.zig");
 const Stats = @import("util/stats.zig");
+const spawnorigin = @import("util/spawnorigin.zig");
 
 pub const std_options = @import("log.zig").std_options;
 
@@ -73,6 +74,7 @@ test {
     _ = @import("util/glob.zig");
     _ = @import("util/list.zig");
     _ = @import("util/seatpick.zig");
+    _ = @import("util/spawnorigin.zig");
     _ = @import("util/stats.zig");
     _ = @import("util/string.zig");
     _ = @import("util/syscall.zig");
@@ -106,6 +108,7 @@ pub fn main(init: std.process.Init) !void {
     errdefer if (env_owned) child_env.deinit();
     for (child_environment) |pair| try child_env.put(pair[0], pair[1]);
     _ = child_env.swapRemove("NOTIFY_SOCKET");
+    _ = child_env.swapRemove(spawnorigin.env_key);
 
     const config_path = try Config.defaultPath(gpa, init.environ_map);
     defer if (config_path) |path| gpa.free(path);

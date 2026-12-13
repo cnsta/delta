@@ -26,6 +26,7 @@ const Overlay = @import("overlay.zig");
 const Publisher = @import("ipc/Publisher.zig");
 const Stats = @import("util/stats.zig");
 const Instant = @import("util/animation.zig").Instant;
+const spawnorigin = @import("util/spawnorigin.zig");
 
 const Delta = @This();
 
@@ -60,6 +61,7 @@ scratchpad: Workspace,
 scratchpad_open: bool = false,
 
 child_env: std.process.Environ.Map,
+spawn_origins: spawnorigin.Registry = .{},
 config: Config,
 config_arena: std.heap.ArenaAllocator,
 config_path: ?[]const u8 = null,
