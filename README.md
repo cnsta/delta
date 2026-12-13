@@ -1,6 +1,8 @@
 # delta
 
-A window manager for [river](https://codeberg.org/river/river).
+A window manager for [River](https://codeberg.org/river/river). Visit the
+[documentations](https://docs.cnst.dev/delta) for further information about
+features and configuration options.
 
 River 0.5 splits the compositor from the window manager: river handles
 rendering, input and output configuration, and a separate client decides where
@@ -8,15 +10,11 @@ windows go. delta is such a client, speaking `river-window-management-v1`.
 
 Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 
-**Documentation: <https://docs.cnst.dev/delta>**: installation, the NixOS
-module, configuration reference, bindings, window rules and `delctl`.
-
-## Status & Contribution
+## Status
 
 Usable, I'm currently daily-driving it, however, it should not be considered
 stable. Expect the config format to change, and things to break; I do this on my
-spare time as a hobby. Contributions are appreciated, but perhaps forking the
-code and building something for yourself is more advisible.
+spare time as a hobby.
 
 **Works:**
 
@@ -90,12 +88,6 @@ session without NixOS.
 `~/.config/delta/config.zon`, reloaded when you save. Everything has a default;
 `example-config.zon` is a commented starting point and the
 [configuration docs](https://docs.cnst.dev/delta/config/) cover every option.
-
-## Docs
-
-The documentation's source is `docs/` (built with
-[Zensical](https://zensical.org)): `nix build .#docs`, or `zensical serve` for a
-live preview.
 
 ## Name
 
