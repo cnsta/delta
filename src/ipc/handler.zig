@@ -72,7 +72,8 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool, may_st
             if (action.invalid()) |reason| {
                 return try stringify(arena, protocol.Reply{ .err = reason });
             }
-            if (action == .spawn) {
+            const queued = if (wm.activeSeat()) |seat| !seat.pending.isEmpty() else false;
+            if (action == .spawn and !queued) {
                 if (!wm.hide_all) spawn(action.spawn);
                 return try stringify(arena, protocol.Reply{ .ok = {} });
             }

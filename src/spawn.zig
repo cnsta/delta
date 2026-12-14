@@ -7,7 +7,15 @@ const log = std.log.scoped(.action);
 
 const default_path = "/run/current-system/sw/bin:/usr/local/bin:/usr/bin:/bin";
 
+pub const Options = struct {
+    origin: bool = true,
+};
+
 pub fn spawn(argv: []const []const u8) void {
+    spawnWith(argv, .{});
+}
+
+pub fn spawnWith(argv: []const []const u8, options: Options) void {
     std.debug.assert(argv.len > 0);
 
     var arena = std.heap.ArenaAllocator.init(wm.gpa);
@@ -20,7 +28,7 @@ pub fn spawn(argv: []const []const u8) void {
         child_argv[i] = dup.ptr;
     }
 
-    const origin = originTarget();
+    const origin = if (options.origin) originTarget() else null;
     const token = if (origin != null) wm.spawn_origins.nextToken() else null;
     const env_block = envBlock(a, token) catch return oom(argv[0]);
     const candidates = resolve(a, argv[0]) catch return oom(argv[0]);
@@ -48,6 +56,7 @@ pub fn spawn(argv: []const []const u8) void {
             .target = target,
             .issued = wm.millis(),
             .deadline = wm.millis() + wm.config.spawn.origin_timeout_ms,
+            .name = .ofLaunch(argv),
         }, wm.millis());
         return;
     }

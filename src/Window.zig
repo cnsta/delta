@@ -92,6 +92,7 @@ pid: ?i32 = null,
 spawn_token: ?u32 = null,
 handoff: ?u32 = null,
 mapped_at: ?i64 = null,
+interacted: bool = false,
 
 decoration_hint: ?river.WindowV1.DecorationHint = null,
 presentation_hint: ?river.OutputV1.PresentationMode = null,
@@ -178,11 +179,15 @@ pub fn maybeDestroy(window: *Window) void {
     window.fade = null;
     window.destroyDropPreview();
 
-    if (window.spawn_token) |token| {
-        if (wm.spawn_origins.release(token, wm.millis(), wm.config.spawn.origin_timeout_ms)) |target| {
-            window.handOff(token, target);
-        }
-    }
+    // A hand-off only when the process is going away: an app that keeps
+    // other windows open isn't handing over to anything.
+    const handoff: ?struct { token: u32, target: spawnorigin.Target, from: ?Workspace.Id } =
+        if (window.spawn_token) |token| blk: {
+            const rearm = if (window.pid) |pid| window.establishedSince(pid) == null else true;
+            const target = wm.spawn_origins.release(token, wm.millis(), wm.config.spawn.origin_timeout_ms, rearm) orelse
+                break :blk null;
+            break :blk .{ .token = token, .target = target, .from = window.homeId() };
+        } else null;
 
     var seats = list.safeIterator(Seat, .link, &wm.seats);
     while (seats.next()) |seat| seat.forgetWindow(window);
@@ -197,6 +202,10 @@ pub fn maybeDestroy(window: *Window) void {
         window.workspace_link.remove();
         window.workspace = null;
     }
+
+    // After the closing window is out of its workspace and every seat, so a
+    // focus fallback can't pick it.
+    if (handoff) |h| window.handOff(h.token, h.target, h.from);
 
     string.free(wm.gpa, &window.app_id);
     string.free(wm.gpa, &window.title);
@@ -219,7 +228,7 @@ fn initialWorkspace(window: *Window) *Workspace {
 fn spawnOrigin(window: *Window) ?*Workspace {
     if (!wm.config.spawn.origin_workspace) return null;
     const pid = window.pid orelse return null;
-    const match = wm.spawn_origins.lookup(pid, wm.millis(), window.establishedSince(pid)) orelse return null;
+    const match = wm.spawn_origins.lookup(pid, wm.millis(), window.establishedSince(pid), window.app_id) orelse return null;
     switch (match.action) {
         .place => window.spawn_token = match.token,
         .candidate => {
@@ -227,8 +236,8 @@ fn spawnOrigin(window: *Window) ?*Workspace {
             log.debug("spawn origin: {s} is a hand-off candidate (via {t})", .{ window.identifier(), match.via });
             return null;
         },
-        .ambiguous => {
-            log.debug("spawn origin: {s} is ambiguous (via {t})", .{ window.identifier(), match.via });
+        .ambiguous, .predates => {
+            log.debug("spawn origin: {s} is {t} (via {t})", .{ window.identifier(), match.action, match.via });
             return null;
         },
     }
@@ -242,24 +251,28 @@ fn spawnOrigin(window: *Window) ?*Workspace {
     return ws;
 }
 
-fn handOff(window: *Window, token: u32, target: spawnorigin.Target) void {
+/// `closing` was `token`'s last window, on workspace `from`.
+fn handOff(closing: *Window, token: u32, target: spawnorigin.Target, from: ?Workspace.Id) void {
     const id = switch (target) {
         .workspace => |id| id,
         // A scratchpad launch keeps its candidates where they mapped.
         .scratchpad => return,
     };
-    const here = window.workspace orelse return;
-    const move = wm.config.spawn.origin_workspace and here.id == id and here != &wm.scratchpad;
+    const move = wm.config.spawn.origin_workspace and from == id;
     const now = wm.millis();
 
     var it = list.safeIterator(Window, .link, &wm.windows);
     while (it.next()) |other| {
         const pending = other.handoff orelse continue;
-        if (other == window or pending != token) continue;
+        if (other == closing or pending != token) continue;
         other.handoff = null;
 
-        if (!move or other.manual.workspace) continue;
-        if (now - (other.mapped_at orelse now) > wm.config.spawn.origin_timeout_ms) continue;
+        if (!move or other.manual.workspace or other.interacted) continue;
+        // Its process's windows are all new: an app that already had windows
+        // before isn't the one taking over.
+        const older = if (other.pid) |pid| other.establishedSince(pid) else null;
+        const first = @min(other.mapped_at orelse now, older orelse now);
+        if (now - first > wm.config.spawn.origin_timeout_ms) continue;
         const ws = other.workspace orelse continue;
         if (ws.id == id or ws == &wm.scratchpad) continue;
 
@@ -991,6 +1004,13 @@ pub fn visible(window: *const Window) bool {
     return ws.visible();
 }
 
+/// The workspace to send it back to from the scratchpad: none if it is
+/// already there (its id 0 is no real workspace).
+fn homeId(window: *const Window) ?Workspace.Id {
+    const ws = window.workspace orelse return null;
+    return if (ws == &wm.scratchpad) null else ws.id;
+}
+
 /// When the earliest other open window of `pid` mapped, if any.
 fn establishedSince(window: *const Window, pid: i32) ?i64 {
     var since: ?i64 = null;
@@ -1029,7 +1049,7 @@ pub fn manage(window: *Window) void {
             window.initialWorkspace());
 
         if (applied.scratchpad orelse false) {
-            window.scratch_home = window.workspace.?.id;
+            window.scratch_home = window.homeId();
             window.setWorkspace(&wm.scratchpad);
         }
 
@@ -1139,7 +1159,7 @@ fn reapplyRules(window: *Window) void {
     if (window.manual.workspace or diff.workspace != null or diff.scratchpad != null) diff.output = null;
 
     if (diff.scratchpad != null) {
-        window.scratch_home = if (window.workspace) |ws| ws.id else null;
+        window.scratch_home = window.homeId();
         window.moveByRule(&wm.scratchpad);
     } else if (diff.workspace) |id| {
         window.moveByRule(Workspace.getOrCreate(id));

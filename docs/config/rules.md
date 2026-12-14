@@ -98,9 +98,12 @@ wrapper script they run starts in turn. Rules choosing a `.workspace` or
 `.output` still win. A window opening on a hidden workspace doesn't take focus.
 
 The origin holds for `.spawn.origin_timeout_ms` (default 30 s) after the
-launch. The timer restarts when the last window it placed closes, so an updater
-can hand over to the app. An app window that appears while the updater is
-still open moves over when the updater closes.
+launch. The timer restarts when the last window it placed closes and its
+process has no other window left, so an updater can hand over to the app. An
+app window that appears while the updater is still open moves over when the
+updater closes, unless you clicked it. An app that had windows open before
+that (one you started from a terminal you then closed, say) isn't pulled
+back.
 
 delta matches a window to its launch through a `DELTA_SPAWN` variable in the
 app's environment, or failing that its session. X11 apps match too.
@@ -108,7 +111,10 @@ app's environment, or failing that its session. X11 apps match too.
 A single-instance app (a browser, say) launched again from another workspace
 hands the request to its running process, so the new window can't be told
 apart by its environment. When an app that already has a window open shows
-another while a newer launch hasn't shown anything yet, delta doesn't guess:
-the window opens where you are.
+another while a newer launch of the same app hasn't shown anything yet, delta
+doesn't guess: the window opens where you are. delta compares the launched
+program's name with the window's app_id and process name; a launch through a
+wrapper (`sh -c`, `uwsm app`, `flatpak run`) could be any app, so it counts
+for all of them.
 
 Turn it off with `.spawn = .{ .origin_workspace = false }`.

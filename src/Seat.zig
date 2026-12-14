@@ -1070,6 +1070,7 @@ fn listener(_: *river.SeatV1, event: river.SeatV1.Event, seat: *Seat) void {
             seat.markActive();
             seat.last_input = .pointer;
             seat.interacted = if (args.window) |w| Window.fromObj(w) else null;
+            if (seat.interacted) |w| w.interacted = true;
             seat.focus_resync = true;
         },
         .op_delta => |args| {

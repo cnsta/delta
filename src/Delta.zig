@@ -8,7 +8,7 @@ const zwlr = wayland.client.zwlr;
 
 const list = @import("util/list.zig");
 const geom = @import("util/geom.zig");
-const spawn = @import("spawn.zig").spawn;
+const spawnWith = @import("spawn.zig").spawnWith;
 const notify = @import("notify.zig");
 const snapshot = @import("ipc/snapshot.zig");
 const protocol = @import("ipc/protocol.zig");
@@ -518,7 +518,7 @@ fn reportConfigError(delta: *Delta, message: []const u8) void {
     @memcpy(argv[0..command.len], command);
     argv[command.len] = message;
 
-    spawn(argv);
+    spawnWith(argv, .{ .origin = false });
 }
 
 pub fn requestStop(delta: *Delta) void {

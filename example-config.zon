@@ -114,7 +114,8 @@
     // included) and anything it, a wrapper script or a launcher like fuzzel
     // starts, for .origin_timeout_ms after the launch, or after the last of
     // its windows closes (an updater handing over to the app; an app window
-    // shown before the updater closes moves over when it does). Window rules
+    // shown before the updater closes moves over when it does, unless you
+    // clicked it). Window rules
     // (.workspace, .output) still win. A window opening on a hidden workspace
     // doesn't take focus. Launching an app that's already running (a browser)
     // from another workspace opens its new window where you are.
