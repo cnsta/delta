@@ -234,6 +234,8 @@ fn map_state(state: &State) -> CompositorState {
             active_workspace_id: o.workspace.map_or(-1, |id| id as i32),
             active_workspace_name: String::new(),
             special_workspace_name: String::new(),
+            logical_size: None,
+            view_point: None,
         })
         .collect();
 
