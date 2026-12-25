@@ -1,6 +1,7 @@
 const std = @import("std");
 const wayland = @import("wayland");
 
+const ext = wayland.client.ext;
 const river = wayland.client.river;
 const wl = wayland.client.wl;
 const wp = wayland.client.wp;
@@ -43,6 +44,8 @@ layer_shell: ?*river.LayerShellV1,
 compositor: ?*wl.Compositor = null,
 viewporter: ?*wp.Viewporter = null,
 single_pixel: ?*wp.SinglePixelBufferManagerV1 = null,
+shm: ?*wl.Shm = null,
+data_control: ?*ext.DataControlManagerV1 = null,
 output_manager: ?*zwlr.OutputManagerV1 = null,
 input_manager: ?*river.InputManagerV1 = null,
 libinput_config: ?*river.LibinputConfigV1 = null,
@@ -394,6 +397,7 @@ fn renderStart(delta: *Delta) void {
         window.syncPosition();
         window.syncFade();
         window.syncDropPreview();
+        window.syncNotice();
     }
 
     delta.obj.renderFinish();
@@ -615,7 +619,7 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
     const secs = @divTrunc(now - since, 1000);
     switch (cause) {
         .none => {},
-        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha)", .{ secs, w.identifier() }),
+        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha/notice)", .{ secs, w.identifier() }),
         .fade => |w| log.warn("animation active for {d}s, held by window {s} (fade, pending_fade={})", .{ secs, w.identifier(), w.pending_fade }),
         .workspace => |ws| log.warn("animation active for {d}s, held by workspace {d} (slide offset)", .{ secs, ws.id }),
         .scratchpad => log.warn("animation active for {d}s, held by the closing scratchpad", .{secs}),
@@ -635,6 +639,12 @@ pub fn pollTimeout(delta: *Delta) ?u64 {
 
     if (delta.stop_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
     if (delta.reload_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
+
+    var windows = delta.windows.iterator(.forward);
+    while (windows.next()) |window| {
+        const deadline = window.noticeDeadline() orelse continue;
+        soonest = earliest(soonest, deadline * ms);
+    }
 
     if (delta.server) |*server| {
         if (server.deadline(delta.now)) |deadline| soonest = earliest(soonest, deadline * ms);
@@ -673,6 +683,9 @@ pub fn tick(delta: *Delta) void {
 
     var it = list.safeIterator(Seat, .link, &delta.seats);
     while (it.next()) |seat| seat.tick(now);
+
+    var windows = delta.windows.iterator(.forward);
+    while (windows.next()) |window| window.expireNotice(now);
 
     const cause = delta.animationCause();
     if (cause != .none) {
