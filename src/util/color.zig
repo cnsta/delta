@@ -52,6 +52,18 @@ pub fn lerp(from: Color, to: Color, t: f32) Color {
     };
 }
 
+pub fn contrasting(background: u24) u24 {
+    const luminance = 0.2126 * linear(@truncate(background >> 16)) +
+        0.7152 * linear(@truncate(background >> 8)) +
+        0.0722 * linear(@truncate(background));
+    return if (luminance > 0.179) 0x000000 else 0xffffff;
+}
+
+fn linear(channel: u8) f32 {
+    const c = @as(f32, @floatFromInt(channel)) / 255.0;
+    return if (c <= 0.04045) c / 12.92 else std.math.pow(f32, (c + 0.055) / 1.055, 2.4);
+}
+
 pub fn eql(a: Color, b: Color) bool {
     return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a;
 }
@@ -135,4 +147,11 @@ test eql {
 
     try std.testing.expect(eql(a, b));
     try std.testing.expect(!eql(a, c));
+}
+
+test "text contrasts with its background" {
+    try std.testing.expectEqual(@as(u24, 0xffffff), contrasting(0x000000));
+    try std.testing.expectEqual(@as(u24, 0xffffff), contrasting(0x4c7a5d));
+    try std.testing.expectEqual(@as(u24, 0x000000), contrasting(0x83a598));
+    try std.testing.expectEqual(@as(u24, 0x000000), contrasting(0xffffff));
 }
