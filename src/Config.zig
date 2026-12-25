@@ -6,6 +6,7 @@ const xkb = @import("xkbcommon");
 const glob = @import("util/glob.zig");
 const anim = @import("util/animation.zig");
 const accel_curve = @import("util/accel_curve.zig");
+const color = @import("util/color.zig");
 const Io = std.Io;
 const Action = @import("input/action.zig").Action;
 
@@ -17,6 +18,7 @@ accent_color: u24 = 0x4c7a5d,
 gaps: Gaps = .{},
 border: Border = .{},
 drop_preview: DropPreview = .{},
+notice: Notice = .{},
 input: Input = .{},
 layout: Layout = .{},
 animation: Animation = .{},
@@ -48,6 +50,20 @@ pub const DropPreview = struct {
     color: ?u24 = null,
 };
 
+pub const Notice = struct {
+    enabled: bool = true,
+    copy: bool = true,
+    position: Position = .bottom_right,
+    duration: i64 = 1500,
+    scale: i32 = 1,
+    /// null = the focused border's color.
+    color: ?u24 = null,
+    /// null = black or white, whichever contrasts more.
+    text_color: ?u24 = null,
+
+    pub const Position = enum { top_left, top_right, bottom_left, bottom_right };
+};
+
 pub const Spawn = struct {
     origin_workspace: bool = true,
     origin_timeout_ms: u32 = 30_000,
@@ -59,6 +75,14 @@ pub fn focusedBorder(config: *const Config) u24 {
 
 pub fn dropPreviewColor(config: *const Config) u24 {
     return config.drop_preview.color orelse config.accent_color;
+}
+
+pub fn noticeColor(config: *const Config) u24 {
+    return config.notice.color orelse config.focusedBorder();
+}
+
+pub fn noticeTextColor(config: *const Config) u24 {
+    return config.notice.text_color orelse color.contrasting(config.noticeColor());
 }
 
 pub const Input = struct {
@@ -466,6 +490,24 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
 
     if (config.animation.fade_duration < 0) {
         report.* = try gpa.dupe(u8, "animation.fade_duration cannot be negative");
+        return true;
+    }
+
+    if (config.notice.duration < 1 or config.notice.duration > 60_000) {
+        report.* = try std.fmt.allocPrint(
+            gpa,
+            "notice.duration must be between 1 and 60000 ms, found {d}",
+            .{config.notice.duration},
+        );
+        return true;
+    }
+
+    if (config.notice.scale < 1 or config.notice.scale > 4) {
+        report.* = try std.fmt.allocPrint(
+            gpa,
+            "notice.scale must be between 1 and 4, found {d}",
+            .{config.notice.scale},
+        );
         return true;
     }
 
@@ -1252,4 +1294,35 @@ test "sameTheme compares the theme's text and size, not warp" {
     try std.testing.expect(!a.sameTheme(.{ .theme = "Other" }));
     try std.testing.expect(!a.sameTheme(.{}));
     try std.testing.expect((Cursor{}).sameTheme(.{}));
+}
+
+test "notices are on by default and follow the focused border" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+
+    var loaded = (try parse(gpa, ".{ .border = .{ .focused = 0x83a598 } }", &report)).?;
+    defer loaded.deinit();
+    try std.testing.expect(loaded.config.notice.enabled and loaded.config.notice.copy);
+    try std.testing.expectEqual(@as(u24, 0x83a598), loaded.config.noticeColor());
+    try std.testing.expectEqual(@as(u24, 0x000000), loaded.config.noticeTextColor());
+
+    var custom = (try parse(gpa, ".{ .notice = .{ .position = .top_left, .color = 0, .text_color = 0x123456 } }", &report)).?;
+    defer custom.deinit();
+    try std.testing.expectEqual(@as(u24, 0), custom.config.noticeColor());
+    try std.testing.expectEqual(@as(u24, 0x123456), custom.config.noticeTextColor());
+}
+
+test "an unusable notice is rejected" {
+    const gpa = std.testing.allocator;
+    for ([_][:0]const u8{
+        ".{ .notice = .{ .duration = 0 } }",
+        ".{ .notice = .{ .duration = 60001 } }",
+        ".{ .notice = .{ .scale = 0 } }",
+        ".{ .notice = .{ .scale = 5 } }",
+    }) |source| {
+        var report: ?[]const u8 = null;
+        try std.testing.expect(try parse(gpa, source, &report) == null);
+        try std.testing.expect(std.mem.startsWith(u8, report.?, "notice."));
+        gpa.free(report.?);
+    }
 }
