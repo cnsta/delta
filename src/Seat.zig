@@ -37,6 +37,8 @@ focus_resync: bool = false,
 refocus_after_lock: bool = false,
 warp_to: ?*Window = null,
 last_input: Input = .pointer,
+typing_armed: bool = false,
+typed: bool = false,
 
 xkb_bindings: wl.list.Head(XkbBinding, .link),
 pointer_bindings: wl.list.Head(PointerBinding, .link),
@@ -132,6 +134,27 @@ pub fn markActive(seat: *Seat) void {
 
     wm.active_seat = seat;
     wm.ipc_dirty = true;
+}
+
+pub fn noteTyping(seat: *Seat) void {
+    if (!seat.typed) return;
+    seat.typed = false;
+    if (wm.locked or seat.removed) return;
+
+    seat.markActive();
+    seat.last_input = .keyboard;
+    if (seat.layer_focus != .none) return;
+    if (seat.focused) |w| w.interacted = true;
+}
+
+fn armTyping(seat: *Seat) void {
+    if (seat.typing_armed or seat.obj.getVersion() < 7) return;
+
+    const candidate = if (seat.focused) |w| w.handoff != null and !w.interacted else false;
+    if (!seatpick.wantsTyping(seat.last_input == .pointer, candidate)) return;
+
+    seat.obj.notifyNextKeyboardInput();
+    seat.typing_armed = true;
 }
 
 pub fn forgetWindow(seat: *Seat, window: *Window) void {
@@ -312,6 +335,7 @@ pub fn manage(seat: *Seat) void {
     }
 
     seat.op_release = false;
+    seat.armTyping();
 }
 
 fn syncBindings(seat: *Seat, on: bool) void {
@@ -1083,6 +1107,10 @@ fn listener(_: *river.SeatV1, event: river.SeatV1.Event, seat: *Seat) void {
             seat.last_input = .pointer;
             seat.pointer = .{ .x = args.x, .y = args.y };
             seat.pointer_known = true;
+        },
+        .keyboard_input => {
+            seat.typing_armed = false;
+            seat.typed = true;
         },
         .wl_seat => {},
         .shell_surface_interaction => {},

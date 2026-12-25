@@ -93,7 +93,7 @@ Animations are paced to each monitor's refresh rate.
 
 `.input.cursor.warp` = `.focus`
 :   `.none`; `.focus` (the pointer follows keyboard focus); or `.spawn` (also
-    to new windows launched from a keybinding, never to children or
+    to new windows opened from the keyboard, never to children or
     click-opened ones). Switching workspace never moves the pointer.
 
 `.input.cursor.theme` = unset, `.input.cursor.size` = `24`

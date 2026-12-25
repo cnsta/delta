@@ -101,9 +101,9 @@ The origin holds for `.spawn.origin_timeout_ms` (default 30 s) after the
 launch. The timer restarts when the last window it placed closes and its
 process has no other window left, so an updater can hand over to the app. An
 app window that appears while the updater is still open moves over when the
-updater closes, unless you clicked it. An app that had windows open before
-that (one you started from a terminal you then closed, say) isn't pulled
-back.
+updater closes, unless you clicked it or typed in it. An app that had windows
+open before that (one you started from a terminal you then closed, say) isn't
+pulled back.
 
 delta matches a window to its launch through a `DELTA_SPAWN` variable in the
 app's environment, or failing that its session. X11 apps match too.

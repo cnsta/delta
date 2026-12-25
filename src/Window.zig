@@ -516,10 +516,14 @@ pub fn animating(window: *const Window) bool {
 }
 
 fn syncBounds(window: *Window) void {
-    const wanted: geom.Size = if (window.fullscreen != null or window.slot.width == 0)
-        geom.Size.zero
-    else
-        window.slot.size();
+    const output = window.currentOutput() orelse return;
+    if (output.width <= 0 or output.height <= 0) return;
+    const area = rules.workArea(output);
+    const border = 2 * rules.borderWidth();
+    const wanted: geom.Size = .{
+        .width = @max(1, area.width - border),
+        .height = @max(1, area.height - border),
+    };
 
     if (wanted.eql(window.bounds)) return;
 

@@ -22,6 +22,10 @@ pub fn spawnWarp(rule: ?bool, has_parent: bool, keyboard: bool) bool {
     return rule orelse (!has_parent and keyboard);
 }
 
+pub fn wantsTyping(last_was_pointer: bool, focused_candidate: bool) bool {
+    return last_was_pointer or focused_candidate;
+}
+
 pub fn pointerWithin(known: bool, pointer: geom.Point, output: geom.Rect, origin: geom.Point) ?geom.Point {
     if (!known) return null;
     if (!output.contains(pointer)) return null;
@@ -47,6 +51,12 @@ test "fallback is refused only for a valid focus" {
     try std.testing.expect(mayFallBack(.none));
     try std.testing.expect(mayFallBack(.stale));
     try std.testing.expect(!mayFallBack(.valid));
+}
+
+test "typing is only watched while it can change something" {
+    try std.testing.expect(wantsTyping(true, false));
+    try std.testing.expect(wantsTyping(false, true));
+    try std.testing.expect(!wantsTyping(false, false));
 }
 
 test "a pointer on another output yields no hint" {

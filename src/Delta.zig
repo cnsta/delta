@@ -202,6 +202,10 @@ fn manageStart(delta: *Delta) void {
     var lap = delta.stats.lap(delta.io);
     defer lap.finish();
     {
+        var it = delta.seats.iterator(.forward);
+        while (it.next()) |seat| seat.noteTyping();
+    }
+    {
         var it = list.safeIterator(Window, .link, &delta.windows);
         while (it.next()) |window| window.maybeDestroy();
     }
