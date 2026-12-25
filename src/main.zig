@@ -1,6 +1,7 @@
 const std = @import("std");
 const wayland = @import("wayland");
 
+const ext = wayland.client.ext;
 const river = wayland.client.river;
 const wl = wayland.client.wl;
 const wp = wayland.client.wp;
@@ -35,6 +36,8 @@ const Globals = struct {
     compositor: ?*wl.Compositor = null,
     viewporter: ?*wp.Viewporter = null,
     single_pixel: ?*wp.SinglePixelBufferManagerV1 = null,
+    shm: ?*wl.Shm = null,
+    data_control: ?*ext.DataControlManagerV1 = null,
     output_manager: ?struct { name: u32, version: u32 } = null,
     input_manager: ?struct { name: u32, version: u32 } = null,
     libinput_config: ?struct { name: u32, version: u32 } = null,
@@ -49,6 +52,7 @@ const child_environment = [_][2][]const u8{
 };
 
 test {
+    _ = @import("Clipboard.zig");
     _ = Config;
     _ = Delta;
     _ = Loop;
@@ -56,6 +60,7 @@ test {
     _ = OutputHead;
     _ = Libinput;
     _ = Keyboard;
+    _ = @import("Notice.zig");
     _ = @import("Seat.zig");
     _ = @import("Window.zig");
     _ = @import("Workspace.zig");
@@ -70,6 +75,7 @@ test {
     _ = @import("util/accel_curve.zig");
     _ = @import("util/animation.zig");
     _ = @import("util/color.zig");
+    _ = @import("util/font.zig");
     _ = @import("util/geom.zig");
     _ = @import("util/glob.zig");
     _ = @import("util/list.zig");
@@ -155,6 +161,13 @@ pub fn main(init: std.process.Init) !void {
         globals.single_pixel,
     );
     env_owned = false;
+
+    Delta.instance.shm = globals.shm;
+    Delta.instance.data_control = globals.data_control;
+    if (globals.shm == null) std.log.info("wl_shm unavailable; window notices are off", .{});
+    if (globals.data_control == null) {
+        std.log.info("ext_data_control_manager_v1 unavailable; copies are not confirmed", .{});
+    }
 
     if (globals.output_manager) |global| {
         const manager = try registry.bind(global.name, zwlr.OutputManagerV1, global.version);
@@ -308,6 +321,12 @@ fn registryListener(registry: *wl.Registry, event: wl.Registry.Event, globals: *
                     fatal("Out of memory.", .{});
             } else if (std.mem.orderZ(u8, wp.SinglePixelBufferManagerV1.interface.name, ev.interface) == .eq) {
                 globals.single_pixel = registry.bind(ev.name, wp.SinglePixelBufferManagerV1, 1) catch
+                    fatal("Out of memory.", .{});
+            } else if (std.mem.orderZ(u8, wl.Shm.interface.name, ev.interface) == .eq) {
+                globals.shm = registry.bind(ev.name, wl.Shm, 1) catch
+                    fatal("Out of memory.", .{});
+            } else if (std.mem.orderZ(u8, ext.DataControlManagerV1.interface.name, ev.interface) == .eq) {
+                globals.data_control = registry.bind(ev.name, ext.DataControlManagerV1, 1) catch
                     fatal("Out of memory.", .{});
             }
         },
