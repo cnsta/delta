@@ -39,6 +39,11 @@ const Look = struct {
     alpha: u8,
     background: u24,
     foreground: u24,
+
+    /// Whether only the colors differ, as in a fade.
+    fn sameText(a: Look, b: Look) bool {
+        return std.meta.eql(a.text, b.text) and a.font_scale == b.font_scale and a.output_scale == b.output_scale;
+    }
 };
 
 pub fn create(window: *Window) ?*Notice {
@@ -102,7 +107,7 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
         .text = text,
         .size = labelSize(text.len, config.scale),
         .font_scale = config.scale,
-        .output_scale = @max(1, output_scale),
+        .output_scale = std.math.clamp(output_scale, 1, max_output_scale),
         .alpha = @intFromFloat(@round(std.math.clamp(alpha, 0, 1) * 255)),
         .background = color.toHex(color.flash(color.hex(wm.config.noticeColor()), flash)),
         .foreground = wm.config.noticeTextColor(),
@@ -128,6 +133,7 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
             notice.canvas = null;
         }
     }
+    const redraw = notice.canvas == null or notice.applied == null or !notice.applied.?.sameText(look);
     if (notice.canvas == null) {
         notice.canvas = Canvas.init(wm.shm orelse return, pixels) catch |err| {
             log.err("cannot allocate a notice buffer: {t}", .{err});
@@ -143,7 +149,8 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
     };
     notice.starved = false;
 
-    paint(canvas.pixels(slot), pixels, look);
+    if (redraw) cover(canvas.mask, pixels, look);
+    paint(canvas.pixels(slot), canvas.mask, look);
 
     canvas.busy[slot] = true;
     notice.viewport.setDestination(look.size.width, look.size.height);
@@ -153,6 +160,9 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
     notice.surface.commit();
     notice.applied = look;
 }
+
+/// At the largest `.notice.scale`, 4, this reaches the font's largest size.
+const max_output_scale = font.max_size / base_size / 4;
 
 /// For a window too small to hold any of it.
 fn hide(notice: *Notice) void {
@@ -180,6 +190,7 @@ fn bufferListener(buffer: *wl.Buffer, event: wl.Buffer.Event, notice: *Notice) v
 const Canvas = struct {
     size: geom.Size,
     memory: []align(std.heap.page_size_min) u8,
+    mask: []u8,
     buffers: [slots]*wl.Buffer,
     busy: [slots]bool = @splat(false),
 
@@ -189,6 +200,9 @@ const Canvas = struct {
         const stride = size.width * 4;
         const slot_bytes = stride * size.height;
         const total: usize = @intCast(slot_bytes * slots);
+
+        const mask = try wm.gpa.alloc(u8, @intCast(size.width * size.height));
+        errdefer wm.gpa.free(mask);
 
         const fd = try posix.memfd_create("delta-notice", std.os.linux.MFD.CLOEXEC);
         defer _ = std.c.close(fd);
@@ -208,12 +222,13 @@ const Canvas = struct {
             buffers[made] = try pool.createBuffer(at * slot_bytes, size.width, size.height, stride, .argb8888);
         }
 
-        return .{ .size = size, .memory = memory, .buffers = buffers };
+        return .{ .size = size, .memory = memory, .mask = mask, .buffers = buffers };
     }
 
     fn deinit(canvas: *Canvas) void {
         for (canvas.buffers) |buffer| buffer.destroy();
         posix.munmap(canvas.memory);
+        wm.gpa.free(canvas.mask);
         canvas.* = undefined;
     }
 
@@ -232,6 +247,7 @@ const Canvas = struct {
     }
 };
 
+/// One Latin-1 byte per character.
 pub const Text = struct {
     buf: [capacity]u8 = @splat(0),
     len: usize = 0,
@@ -242,16 +258,12 @@ pub const Text = struct {
         var text: Text = .{};
         const trimmed = std.mem.trim(u8, raw, &std.ascii.whitespace);
 
-        for (trimmed) |byte| {
-            if (byte & 0xc0 == 0x80) continue;
+        var chars: font.Chars = .{ .text = trimmed };
+        while (chars.text.len > 0) {
+            const space = std.ascii.isWhitespace(chars.text[0]);
+            const ch = chars.next().?;
             if (text.len == capacity) return text.cut(capacity);
-
-            text.buf[text.len] = if (std.ascii.isWhitespace(byte))
-                ' '
-            else if (std.ascii.isPrint(byte))
-                byte
-            else
-                '?';
+            text.buf[text.len] = if (space) ' ' else ch;
             text.len += 1;
         }
         return text;
@@ -278,20 +290,22 @@ pub const Text = struct {
 };
 
 const pad_x = 6;
-const pad_y = 3;
-const advance = font.width + 1;
+const pad_y = 1;
+const base_size = 16;
+const advance = font.advance(base_size);
+const line_height = font.lineHeight(base_size);
 
 fn labelSize(chars: usize, scale: i32) geom.Size {
     const count: i32 = @intCast(chars);
     return .{
-        .width = (count * advance - 1 + 2 * pad_x) * scale,
-        .height = (font.height + 2 * pad_y) * scale,
+        .width = (count * advance + 2 * pad_x) * scale,
+        .height = (line_height + 2 * pad_y) * scale,
     };
 }
 
 fn maxChars(content: geom.Size, scale: i32) usize {
     if (content.height < labelSize(1, scale).height) return 0;
-    const room = @divTrunc(content.width, scale) - 2 * pad_x + 1;
+    const room = @divTrunc(content.width, scale) - 2 * pad_x;
     return @intCast(@max(0, @divTrunc(room, advance)));
 }
 
@@ -306,26 +320,41 @@ fn place(position: Config.Notice.Position, content: geom.Size, label: geom.Size)
     };
 }
 
-fn paint(pixels: []u32, size: geom.Size, look: Look) void {
-    @memset(pixels, premultiplied(look.background, look.alpha));
-
-    const ink = premultiplied(look.foreground, look.alpha);
-    const dot: usize = @intCast(look.font_scale * look.output_scale);
+fn cover(mask: []u8, size: geom.Size, look: Look) void {
+    @memset(mask, 0);
+    const dot: u16 = @intCast(look.font_scale * look.output_scale);
     const stride: usize = @intCast(size.width);
 
     for (look.text.slice(), 0..) |ch, i| {
-        const glyph = font.glyph(ch) orelse continue;
+        const glyph: font.Glyph = .init(ch, base_size * dot);
         const left = (pad_x + i * advance) * dot;
-        for (0..font.height) |row| {
-            for (0..font.width) |col| {
-                if (!font.pixel(glyph, col, row)) continue;
-                for (0..dot) |dy| {
-                    const y = (pad_y + row) * dot + dy;
-                    @memset(pixels[y * stride + left + col * dot ..][0..dot], ink);
-                }
-            }
+        for (glyph.top..glyph.bottom) |row| {
+            glyph.row(row, mask[(pad_y * dot + row) * stride + left ..][0..glyph.width]);
         }
     }
+}
+
+fn paint(pixels: []u32, mask: []const u8, look: Look) void {
+    const inks = shades(look);
+    for (pixels, mask) |*pixel, coverage| pixel.* = inks[coverage];
+}
+
+fn shades(look: Look) [256]u32 {
+    var out: [256]u32 = undefined;
+    for (&out, 0..) |*shade, c| {
+        shade.* = premultiplied(mix(look.background, look.foreground, @intCast(c)), look.alpha);
+    }
+    return out;
+}
+
+fn mix(from: u24, to: u24, amount: u8) u24 {
+    var out: u24 = 0;
+    for ([_]u5{ 16, 8, 0 }) |shift| {
+        const a: u32 = (from >> shift) & 0xff;
+        const b: u32 = (to >> shift) & 0xff;
+        out |= @as(u24, @intCast((a * (255 - amount) + b * amount + 127) / 255)) << shift;
+    }
+    return out;
 }
 
 fn premultiplied(rgb: u24, alpha: u8) u32 {
@@ -340,10 +369,10 @@ const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
-test "text keeps ASCII and replaces what the font lacks" {
+test "text becomes Latin-1 and replaces what the font lacks" {
     try expectEqualStrings("Copied text", Text.from("Copied text").slice());
     try expectEqualStrings("a b c", Text.from("  a\tb\nc\n").slice());
-    try expectEqualStrings("bl?b?r ?", Text.from("bl\u{e5}b\u{e4}r \u{1f600}").slice());
+    try expectEqualStrings("bl\xe5b\xe4r ?", Text.from("bl\u{e5}b\u{e4}r \u{1f600}").slice());
     try expectEqualStrings("?x", Text.from("\x1bx").slice());
     try expectEqual(@as(usize, 0), Text.from(" \n").len);
 }
@@ -371,17 +400,17 @@ test "the label fits every window it is drawn on" {
             if (chars > 0) try expect(labelSize(chars, scale).width <= width);
             try expect(labelSize(chars + 1, scale).width > width);
         }
-        try expectEqual(@as(usize, 0), maxChars(.{ .width = 700, .height = 17 * scale - 1 }, scale));
+        try expectEqual(@as(usize, 0), maxChars(.{ .width = 700, .height = 22 * scale - 1 }, scale));
     }
 }
 
 test "each position is flush with its corner" {
     const content: geom.Size = .{ .width = 300, .height = 200 };
-    const label: geom.Size = .{ .width = 100, .height = 17 };
+    const label: geom.Size = .{ .width = 100, .height = 22 };
     try expectEqual(geom.Point{ .x = 0, .y = 0 }, place(.top_left, content, label));
     try expectEqual(geom.Point{ .x = 200, .y = 0 }, place(.top_right, content, label));
-    try expectEqual(geom.Point{ .x = 0, .y = 183 }, place(.bottom_left, content, label));
-    try expectEqual(geom.Point{ .x = 200, .y = 183 }, place(.bottom_right, content, label));
+    try expectEqual(geom.Point{ .x = 0, .y = 178 }, place(.bottom_left, content, label));
+    try expectEqual(geom.Point{ .x = 200, .y = 178 }, place(.bottom_right, content, label));
 }
 
 test "painting stays in bounds and premultiplies" {
@@ -397,11 +426,16 @@ test "painting stays in bounds and premultiplies" {
     const size: geom.Size = .{ .width = look.size.width * 2, .height = look.size.height * 2 };
     const pixels = try std.testing.allocator.alloc(u32, @intCast(size.width * size.height));
     defer std.testing.allocator.free(pixels);
-    paint(pixels, size, look);
+    const mask = try std.testing.allocator.alloc(u8, pixels.len);
+    defer std.testing.allocator.free(mask);
+    cover(mask, size, look);
+    paint(pixels, mask, look);
 
     try expectEqual(@as(u32, 0x80800000), pixels[0]);
     try expectEqual(@as(u32, 0x80800000), pixels[pixels.len - 1]);
     try expect(std.mem.indexOfScalar(u32, pixels, 0x80808080) != null);
     try expectEqual(@as(u32, 0), premultiplied(0xffffff, 0));
+    try expectEqual(@as(u24, 0x336699), mix(0x336699, 0xffffff, 0));
+    try expectEqual(@as(u24, 0xffffff), mix(0x336699, 0xffffff, 255));
     try expectEqual(@as(u32, 0xff4c7a5d), premultiplied(0x4c7a5d, 255));
 }
