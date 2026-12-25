@@ -203,6 +203,12 @@ pub const Cursor = struct {
     theme: ?[:0]const u8 = null,
     size: u32 = 24,
 
+    pub fn sameTheme(a: Cursor, b: Cursor) bool {
+        if (a.size != b.size) return false;
+        const x = a.theme orelse return b.theme == null;
+        return std.mem.eql(u8, x, b.theme orelse return false);
+    }
+
     pub const Warp = enum {
         none,
         focus,
@@ -1236,4 +1242,14 @@ test "a window with no app id does not match a pattern for one" {
         @as(?bool, null),
         loaded.config.resolve(.{ .app_id = null, .title = "x", .dialog = false }).float,
     );
+}
+
+test "sameTheme compares the theme's text and size, not warp" {
+    var name = "Adwaita".*;
+    const a: Cursor = .{ .theme = "Adwaita", .warp = .none };
+    try std.testing.expect(a.sameTheme(.{ .theme = &name, .warp = .focus }));
+    try std.testing.expect(!a.sameTheme(.{ .theme = "Adwaita", .size = 32 }));
+    try std.testing.expect(!a.sameTheme(.{ .theme = "Other" }));
+    try std.testing.expect(!a.sameTheme(.{}));
+    try std.testing.expect((Cursor{}).sameTheme(.{}));
 }
