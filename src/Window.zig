@@ -65,6 +65,8 @@ sticky: bool = false,
 fade_alpha: animation.Fade = .{ .settled = 0 },
 pending_fade: bool = true,
 proposed: geom.Size = geom.Size.zero,
+awaiting_size: bool = false,
+refitted: bool = false,
 tiled: ?rules.Edges = null,
 decorated_focused: ?bool = null,
 border_focus: animation.Fade = .{ .settled = 0 },
@@ -142,8 +144,6 @@ pub const PointerRequest = union(enum) {
 pub fn identifier(window: *const Window) []const u8 {
     return window.identifier_buf[0..window.identifier_len];
 }
-
-const max_overshoot = 64;
 
 pub const capabilities: river.WindowV1.Capabilities = .{
     .window_menu = false,
@@ -632,6 +632,7 @@ fn apply(window: *Window, p: rules.Placement) void {
 
     if (!p.content.size().eql(window.slot.size())) {
         window.overshoot = geom.Size.zero;
+        window.refitted = false;
         window.propose(p.content.size());
         window.obj.setContentClipBox(0, 0, p.content.width, p.content.height);
     }
@@ -639,15 +640,16 @@ fn apply(window: *Window, p: rules.Placement) void {
     const size_changed = !p.content.size().eql(window.slot.size());
     const origin_moved = p.content.x != window.slot.x or p.content.y != window.slot.y;
 
+    const old = window.slot;
     window.slot = p.content;
 
     if (size_changed or origin_moved) {
         log.debug("apply {s}: {d}x{d}@{d},{d} -> {d}x{d}@{d},{d} size={} origin={}", .{
             window.identifier(),
-            window.slot.width,
-            window.slot.height,
-            window.slot.x,
-            window.slot.y,
+            old.width,
+            old.height,
+            old.x,
+            old.y,
             p.content.width,
             p.content.height,
             p.content.x,
@@ -676,6 +678,7 @@ fn placeInSlot(window: *Window, how: Placement) void {
 
 fn propose(window: *Window, size: geom.Size) void {
     window.proposed = size;
+    window.awaiting_size = true;
     window.obj.proposeDimensions(size.width, size.height);
 }
 
@@ -865,9 +868,16 @@ pub fn moveFloat(window: *Window, dx: i32, dy: i32) void {
 }
 
 pub fn resizeFloat(window: *Window, dx: i32, dy: i32) void {
+    if (window.float_box.width == 0) return;
+
     window.resize_anchor = .{};
-    window.float_box.width = @max(1, window.float_box.width + dx);
-    window.float_box.height = @max(1, window.float_box.height + dy);
+    window.float_box = rules.resizeBox(
+        window.float_box,
+        dx,
+        dy,
+        .{ .right = true, .bottom = true },
+        window.limits,
+    );
 }
 
 fn syncResizing(window: *Window) void {
@@ -909,32 +919,47 @@ pub fn sized(window: *const Window) bool {
 }
 
 pub fn syncSize(window: *Window) void {
-    if (window.slot.width == 0 or window.slot.height == 0 or !window.sized()) return;
+    if (window.awaiting_size) return;
 
-    const short_w = @max(0, window.slot.width - window.width);
-    const short_h = @max(0, window.slot.height - window.height);
-    if (short_w == 0 and short_h == 0) return;
-    if (short_w > max_overshoot or short_h > max_overshoot) {
-        if (!window.proposed.eql(window.slot.size())) window.propose(window.slot.size());
+    const slot = window.slot.size();
+    if (window.overfilled()) {
+        window.refitted = true;
+        window.overshoot = geom.Size.zero;
+        window.propose(slot);
         return;
     }
+    if (!window.short()) return;
 
-    if (short_w > 0) {
-        window.overshoot.width = @min(max_overshoot, @max(window.overshoot.width * 2, short_w));
-    }
-    if (short_h > 0) {
-        window.overshoot.height = @min(max_overshoot, @max(window.overshoot.height * 2, short_h));
-    }
-
-    const want: geom.Size = .{
-        .width = window.slot.width + window.overshoot.width,
-        .height = window.slot.height + window.overshoot.height,
+    const more = rules.overshoot(slot, window.committed(), window.overshoot) orelse {
+        if (!window.proposed.eql(slot)) window.propose(slot);
+        return;
     };
+    window.overshoot = more;
 
-    if (want.width == window.proposed.width and want.height == window.proposed.height) return;
+    const want: geom.Size = .{ .width = slot.width + more.width, .height = slot.height + more.height };
+    if (!want.eql(window.proposed)) window.propose(want);
+}
 
-    window.obj.proposeDimensions(want.width, want.height);
-    window.proposed = want;
+fn committed(window: *const Window) geom.Size {
+    return .{ .width = window.width, .height = window.height };
+}
+
+fn short(window: *const Window) bool {
+    if (window.fullscreen != null or !window.sized()) return false;
+    if (window.slot.width == 0 or window.slot.height == 0) return false;
+    return window.width < window.slot.width or window.height < window.slot.height;
+}
+
+fn overfilled(window: *const Window) bool {
+    if (window.refitted or window.fullscreen != null or window.slot.width == 0) return false;
+    if (window.overshoot.eql(geom.Size.zero)) return false;
+    return window.committed().eql(window.proposed);
+}
+
+fn wantsMore(window: *const Window) bool {
+    if (!window.short()) return false;
+    const more = rules.overshoot(window.slot.size(), window.committed(), window.overshoot) orelse return false;
+    return !more.eql(window.overshoot);
 }
 
 pub fn focused(window: *const Window) bool {
@@ -1252,8 +1277,9 @@ fn listener(_: *river.WindowV1, event: river.WindowV1.Event, window: *Window) vo
 
             window.width = args.width;
             window.height = args.height;
+            window.awaiting_size = false;
 
-            if (waiting) wm.dirty = true;
+            if (waiting or window.overfilled() or window.wantsMore()) wm.dirty = true;
         },
 
         .fullscreen_requested => |args| window.fullscreen_request = .{

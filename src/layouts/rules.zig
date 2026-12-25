@@ -171,6 +171,24 @@ fn limit(extent: i32, min: i32, max: i32) i32 {
     return @max(1, result);
 }
 
+const max_overshoot = 64;
+
+pub fn overshoot(slot: geom.Size, got: geom.Size, current: geom.Size) ?geom.Size {
+    const width = slot.width - got.width;
+    const height = slot.height - got.height;
+    if (width > max_overshoot or height > max_overshoot) return null;
+
+    return .{
+        .width = overshootBy(width, current.width),
+        .height = overshootBy(height, current.height),
+    };
+}
+
+fn overshootBy(missing: i32, current: i32) i32 {
+    if (missing <= 0) return current;
+    return @min(max_overshoot, @max(current * 2, missing));
+}
+
 fn keepReachable(content: *geom.Rect, area: geom.Rect) void {
     const border = borderWidth();
     const show_x = std.math.clamp(@divTrunc(content.width, 4), 10, 75) + border;
@@ -563,6 +581,30 @@ test "resizeEdges picks the grabbed quadrant's corner" {
     try std.testing.expect(resizeEdges(box, .{ .x = 290, .y = 190 }).eql(.{ .right = true, .bottom = true }));
     // the center itself belongs to the bottom-right cell.
     try std.testing.expect(resizeEdges(box, box.center()).eql(.{ .right = true, .bottom = true }));
+}
+
+test "overshoot fills rounding gaps, grows and stops" {
+    const slot: geom.Size = .{ .width = 100, .height = 100 };
+    const zero = geom.Size.zero;
+
+    // a filled slot keeps the overshoot that filled it.
+    try std.testing.expect(overshoot(slot, slot, zero).?.eql(zero));
+    const kept: geom.Size = .{ .width = 8, .height = 0 };
+    try std.testing.expect(overshoot(slot, .{ .width = 104, .height = 100 }, kept).?.eql(kept));
+
+    // each side on its own, doubling while the client stays short.
+    const first = overshoot(slot, .{ .width = 95, .height = 100 }, zero).?;
+    try std.testing.expect(first.eql(.{ .width = 5, .height = 0 }));
+    const second = overshoot(slot, .{ .width = 95, .height = 100 }, first).?;
+    try std.testing.expect(second.eql(.{ .width = 10, .height = 0 }));
+
+    // a client that never fills it reaches a fixpoint.
+    var last = zero;
+    for (0..10) |_| last = overshoot(slot, .{ .width = 95, .height = 95 }, last).?;
+    try std.testing.expect(overshoot(slot, .{ .width = 95, .height = 95 }, last).?.eql(last));
+
+    // too far off to be rounding.
+    try std.testing.expect(overshoot(slot, .{ .width = 30, .height = 100 }, zero) == null);
 }
 
 test "resizeBox moves only the dragged edges" {
