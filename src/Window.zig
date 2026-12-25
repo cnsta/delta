@@ -21,6 +21,7 @@ const Config = @import("Config.zig");
 const Output = @import("Output.zig");
 const Seat = @import("Seat.zig");
 const Workspace = @import("Workspace.zig");
+const Notice = @import("Notice.zig");
 const Overlay = @import("overlay.zig");
 
 const log = std.log.scoped(.window);
@@ -60,6 +61,7 @@ fade: ?Overlay = null,
 drop_preview: ?Overlay = null,
 drop_rect: geom.Rect = geom.Rect.zero,
 drop_alpha: animation.Fade = .{ .settled = 0 },
+notice: ?*Notice = null,
 stashed: bool = false,
 sticky: bool = false,
 fade_alpha: animation.Fade = .{ .settled = 0 },
@@ -178,6 +180,7 @@ pub fn maybeDestroy(window: *Window) void {
     if (window.fade) |*fade| fade.destroy();
     window.fade = null;
     window.destroyDropPreview();
+    window.destroyNotice();
 
     // A hand-off only when the process is going away: an app that keeps
     // other windows open isn't handing over to anything.
@@ -495,6 +498,7 @@ pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
         window.drop_alpha.startedAt(),
         window.border_focus.startedAt(),
         if (window.fade != null) window.fade_alpha.startedAt() else null,
+        if (window.notice) |notice| notice.alpha.startedAt() else null,
     };
     for (starts) |start| {
         const s = start orelse continue;
@@ -506,7 +510,8 @@ pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
 fn still(window: *const Window) bool {
     return window.pending_move == null and window.motion == .settled and
         window.desktop_offset == .settled and window.drop_alpha == .settled and
-        window.border_focus == .settled;
+        window.border_focus == .settled and
+        (window.notice == null or window.notice.?.alpha == .settled);
 }
 
 pub fn animating(window: *const Window) bool {
@@ -519,6 +524,9 @@ pub fn animating(window: *const Window) bool {
     if (!window.motion.done(wm.instant(), duration)) return true;
     if (!window.desktop_offset.done(wm.instant(), duration)) return true;
     if (!window.drop_alpha.done(wm.instant(), duration)) return true;
+    if (window.notice) |notice| {
+        if (!notice.alpha.done(wm.instant(), duration)) return true;
+    }
     return !window.border_focus.done(wm.instant(), duration);
 }
 
@@ -585,6 +593,59 @@ pub fn syncDropPreview(window: *Window) void {
 }
 
 const drop_preview_opacity = 0.35;
+
+pub fn showNotice(window: *Window, text: Notice.Text) bool {
+    if (!wm.config.notice.enabled or text.len == 0) return false;
+    if (!window.visible() or !window.sized()) return false;
+
+    if (window.notice == null) window.notice = Notice.create(window) orelse return false;
+    const notice = window.notice.?;
+    notice.text = text;
+    notice.expires = wm.millis() + wm.config.notice.duration;
+    notice.alpha.retarget(1, wm.instant(), animationDuration(), wm.config.animation.curve);
+    wm.dirty = true;
+    return true;
+}
+
+pub fn destroyNotice(window: *Window) void {
+    if (window.notice) |notice| notice.destroy();
+    window.notice = null;
+}
+
+pub fn noticeDeadline(window: *const Window) ?i64 {
+    const notice = window.notice orelse return null;
+    return if (notice.alpha.goal() == 0) null else notice.expires;
+}
+
+pub fn expireNotice(window: *Window, now: i64) void {
+    const deadline = window.noticeDeadline() orelse return;
+    if (now < deadline) return;
+    window.notice.?.alpha.retarget(0, wm.instant(), animationDuration(), wm.config.animation.curve);
+    wm.dirty = true;
+}
+
+pub fn syncNotice(window: *Window) void {
+    const notice = window.notice orelse return;
+
+    const duration = animationDuration();
+    const now = wm.instant();
+    const done = notice.alpha.done(now, duration);
+
+    if (!wm.config.notice.enabled or !window.visible() or (done and notice.alpha.goal() == 0)) {
+        window.destroyNotice();
+        return;
+    }
+
+    const alpha = notice.alpha.at(now, duration, wm.config.animation.curve);
+    if (done) notice.alpha = .{ .settled = alpha };
+
+    const output = window.currentOutput();
+    notice.draw(
+        .{ .width = window.width, .height = window.height },
+        if (output) |o| o.scale else 1,
+        alpha,
+    );
+}
 
 fn animationDuration() i64 {
     return if (wm.config.animation.enabled) wm.config.animation.duration else 0;
