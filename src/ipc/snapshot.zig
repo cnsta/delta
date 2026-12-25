@@ -14,22 +14,6 @@ const Workspace = @import("../Workspace.zig");
 
 const Allocator = std.mem.Allocator;
 
-pub const State = struct {
-    windows: []const protocol.Window,
-    workspaces: []const protocol.Workspace,
-    outputs: []const protocol.Output,
-    layers: []const protocol.Layers,
-};
-
-pub fn build(arena: Allocator) !State {
-    return .{
-        .windows = try windows(arena),
-        .workspaces = try workspaces(arena),
-        .outputs = try outputs(arena),
-        .layers = try layers(arena),
-    };
-}
-
 pub fn windows(arena: Allocator) ![]const protocol.Window {
     var out: std.ArrayList(protocol.Window) = .empty;
 
@@ -285,7 +269,7 @@ fn findOutput(name: []const u8) ?*Output {
     return null;
 }
 
-fn layers(arena: Allocator) ![]const protocol.Layers {
+pub fn layers(arena: Allocator) ![]const protocol.Layers {
     var out: std.ArrayList(protocol.Layers) = .empty;
 
     var it = wm.outputs.iterator(.forward);

@@ -45,8 +45,8 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool, may_st
         },
 
         .workspaces => {
-            const state = try snapshot.build(arena);
-            return try stringify(arena, protocol.Reply{ .workspaces = state.workspaces });
+            const workspaces = try snapshot.workspaces(arena);
+            return try stringify(arena, protocol.Reply{ .workspaces = workspaces });
         },
 
         .outputs => {
@@ -55,8 +55,8 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool, may_st
         },
 
         .layers => {
-            const state = try snapshot.build(arena);
-            return try stringify(arena, protocol.Reply{ .layers = state.layers });
+            const layers = try snapshot.layers(arena);
+            return try stringify(arena, protocol.Reply{ .layers = layers });
         },
 
         .focused_window => {
