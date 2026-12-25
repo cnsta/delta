@@ -17,7 +17,7 @@ pub fn build(b: *std.Build) void {
     scanner.addCustomProtocol(b.path("protocol/river-input-management-v1.xml"));
     scanner.addCustomProtocol(b.path("protocol/river-libinput-config-v1.xml"));
     scanner.addCustomProtocol(b.path("protocol/river-xkb-config-v1.xml"));
-    scanner.generate("river_window_manager_v1", 6);
+    scanner.generate("river_window_manager_v1", 7);
     scanner.generate("river_xkb_bindings_v1", 3);
     scanner.generate("river_layer_shell_v1", 1);
     scanner.generate("zwlr_output_manager_v1", 4);

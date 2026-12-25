@@ -18,18 +18,10 @@
     },
     "levee": {
       "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "systems": [
-          "systems"
-        ],
-        "zig": [
-          "zig"
-        ],
-        "zon2nix": [
-          "zon2nix"
-        ]
+        "nixpkgs": ["nixpkgs"],
+        "systems": ["systems"],
+        "zig": ["zig"],
+        "zon2nix": ["zon2nix"]
       },
       "locked": {
         "lastModified": 1796922696,
@@ -61,10 +53,10 @@
     "river": {
       "flake": false,
       "locked": {
-        "lastModified": 1796640389,
-        "narHash": "sha256-K09DmHhqxHp9BKqAwy2Rse6SmAcGBZU1P30QDdHC0yY=",
+        "lastModified": 1798131599,
+        "narHash": "sha256-yb1DqWLEHJk6Qd1IxKu+p++AlPIvQcktmd+ElNSaxvA=",
         "ref": "main",
-        "rev": "dba7e0ef05adc84195fb0e7a5ba1b8af876ed447",
+        "rev": "11e3be1d36ec61dc60b3659216089e12e2b30326",
         "shallow": true,
         "type": "git",
         "url": "https://codeberg.org/river/river"
@@ -104,12 +96,8 @@
     "zig": {
       "inputs": {
         "flake-compat": "flake-compat",
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "systems": [
-          "systems"
-        ]
+        "nixpkgs": ["nixpkgs"],
+        "systems": ["systems"]
       },
       "locked": {
         "lastModified": 1796818834,
@@ -127,9 +115,7 @@
     },
     "zon2nix": {
       "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
+        "nixpkgs": ["nixpkgs"]
       },
       "locked": {
         "lastModified": 1791779206,
