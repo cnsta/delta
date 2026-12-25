@@ -53,10 +53,24 @@ pub fn lerp(from: Color, to: Color, t: f32) Color {
 }
 
 pub fn contrasting(background: u24) u24 {
-    const luminance = 0.2126 * linear(@truncate(background >> 16)) +
-        0.7152 * linear(@truncate(background >> 8)) +
-        0.0722 * linear(@truncate(background));
-    return if (luminance > 0.179) 0x000000 else 0xffffff;
+    return if (luminance(background) > 0.179) 0x000000 else 0xffffff;
+}
+
+pub fn flash(c: Color, amount: f32) Color {
+    const target: u24 = if (luminance(toHex(c)) > 0.6) 0x000000 else 0xffffff;
+    return lerp(c, hex(target), std.math.clamp(amount, 0, 1) * flash_strength);
+}
+
+const flash_strength = 0.45;
+
+pub fn toHex(c: Color) u24 {
+    return @intCast((c.r >> 24) << 16 | (c.g >> 24) << 8 | c.b >> 24);
+}
+
+fn luminance(rgb24: u24) f32 {
+    return 0.2126 * linear(@truncate(rgb24 >> 16)) +
+        0.7152 * linear(@truncate(rgb24 >> 8)) +
+        0.0722 * linear(@truncate(rgb24));
 }
 
 fn linear(channel: u8) f32 {
@@ -154,4 +168,15 @@ test "text contrasts with its background" {
     try std.testing.expectEqual(@as(u24, 0xffffff), contrasting(0x4c7a5d));
     try std.testing.expectEqual(@as(u24, 0x000000), contrasting(0x83a598));
     try std.testing.expectEqual(@as(u24, 0x000000), contrasting(0xffffff));
+}
+
+test "a flash lightens, darkens light colors, and ends on the exact color" {
+    for ([_]u24{ 0x000000, 0x4c7a5d, 0x83a598, 0xf0f0f0, 0xffffff }) |value| {
+        const base = hex(value);
+        try std.testing.expectEqual(value, toHex(base));
+        try std.testing.expect(eql(base, flash(base, 0)));
+        try std.testing.expect(eql(base, flash(base, -0.2)));
+        const lit = luminance(toHex(flash(base, 1)));
+        if (value >= 0xf0f0f0) try std.testing.expect(lit < luminance(value)) else try std.testing.expect(lit > luminance(value));
+    }
 }

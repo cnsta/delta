@@ -53,6 +53,10 @@ pub const DropPreview = struct {
 pub const Notice = struct {
     enabled: bool = true,
     copy: bool = true,
+    /// Reads the start of copied text to say "Copied URL".
+    detect_urls: bool = true,
+    flash: bool = true,
+    flash_duration: i64 = 300,
     position: Position = .bottom_right,
     duration: i64 = 1500,
     scale: i32 = 1,
@@ -498,6 +502,15 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
             gpa,
             "notice.duration must be between 1 and 60000 ms, found {d}",
             .{config.notice.duration},
+        );
+        return true;
+    }
+
+    if (config.notice.flash_duration < 1 or config.notice.flash_duration > 2000) {
+        report.* = try std.fmt.allocPrint(
+            gpa,
+            "notice.flash_duration must be between 1 and 2000 ms, found {d}",
+            .{config.notice.flash_duration},
         );
         return true;
     }
@@ -1318,6 +1331,8 @@ test "an unusable notice is rejected" {
         ".{ .notice = .{ .duration = 0 } }",
         ".{ .notice = .{ .duration = 60001 } }",
         ".{ .notice = .{ .scale = 0 } }",
+        ".{ .notice = .{ .flash_duration = 0 } }",
+        ".{ .notice = .{ .flash_duration = 2001 } }",
         ".{ .notice = .{ .scale = 5 } }",
     }) |source| {
         var report: ?[]const u8 = null;

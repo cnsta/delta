@@ -53,6 +53,7 @@ const child_environment = [_][2][]const u8{
 
 test {
     _ = @import("Clipboard.zig");
+    _ = @import("ClipboardRead.zig");
     _ = Config;
     _ = Delta;
     _ = Loop;

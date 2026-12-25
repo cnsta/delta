@@ -36,9 +36,9 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 ## Notices
 
 A small label in a corner of a window. delta shows one on the focused window
-when something was copied ("Copied text", "Copied image", "Copied files"), so a
-copy that didn't happen, such as Ctrl+C in a terminal, shows nothing. delta only
-looks at the type of what was copied, never at the contents.
+when something was copied ("Copied text", "Copied image", "Copied files",
+"Copied URL"), so a copy that didn't happen, such as Ctrl+C in a terminal, shows
+nothing.
 [`delctl notice`](../delctl.md) shows your own text.
 
 `.notice.enabled` = `true`
@@ -46,6 +46,19 @@ looks at the type of what was copied, never at the contents.
 
 `.notice.copy` = `true`
 :   Confirm copies. `false` leaves only `delctl notice`.
+
+`.notice.detect_urls` = `true`
+:   Say "Copied URL" when the copied text is nothing but a web, FTP or file
+    address ("Copied URLs" for several, one per line). For this, delta reads the
+    first 4 KB of copied text. It is never stored, logged or passed on, and text
+    marked by a password manager is not read. `false` never reads any of it.
+
+`.notice.flash` = `true`
+:   Briefly lighten the window's border and the label when a notice appears.
+    Very light colors darken instead. Needs `.animation.enabled`.
+
+`.notice.flash_duration` = `300`
+:   In ms, from 1 to 2000.
 
 `.notice.position` = `.bottom_right`
 :   `.top_left`, `.top_right`, `.bottom_left` or `.bottom_right`.

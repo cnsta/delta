@@ -8,6 +8,7 @@ const wp = wayland.client.wp;
 
 const wm = &@import("Delta.zig").instance;
 const animation = @import("util/animation.zig");
+const color = @import("util/color.zig");
 const font = @import("util/font.zig");
 const geom = @import("util/geom.zig");
 const Config = @import("Config.zig");
@@ -92,7 +93,7 @@ pub fn destroy(notice: *Notice) void {
     wm.gpa.destroy(notice);
 }
 
-pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32) void {
+pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, flash: f32) void {
     const config = &wm.config.notice;
     const text = notice.text.fit(maxChars(content, config.scale));
     if (text.len == 0) return notice.hide();
@@ -103,7 +104,7 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32) 
         .font_scale = config.scale,
         .output_scale = @max(1, output_scale),
         .alpha = @intFromFloat(@round(std.math.clamp(alpha, 0, 1) * 255)),
-        .background = wm.config.noticeColor(),
+        .background = color.toHex(color.flash(color.hex(wm.config.noticeColor()), flash)),
         .foreground = wm.config.noticeTextColor(),
     };
 

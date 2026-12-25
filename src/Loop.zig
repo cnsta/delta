@@ -18,7 +18,7 @@ const log = std.log.scoped(.default);
 display: *wl.Display,
 signals: posix.fd_t,
 watcher: ?Watcher,
-fds: [4 + Server.max_clients]posix.pollfd,
+fds: [5 + Server.max_clients]posix.pollfd,
 last_manage: u64 = 0,
 last_render: u64 = 0,
 last_report: i64 = 0,
@@ -28,7 +28,8 @@ timeouts: u64 = 0,
 const wayland_fd = 0;
 const signal_fd = 1;
 const watch_fd = 2;
-const ipc_fds = 3;
+const clipboard_fd = 3;
+const ipc_fds = 4;
 
 pub fn init(display: *wl.Display) !Loop {
     var mask = posix.sigemptyset();
@@ -86,6 +87,7 @@ pub fn run(loop: *Loop) !void {
 
         if (loop.display.flush() != .SUCCESS) return loop.lost(.read_prepared);
         loop.fds[watch_fd].fd = if (loop.watcher) |w| w.fd else -1; // -1 once it gave up
+        loop.fds[clipboard_fd].fd = wm.clipboard_read.fd;
         if (wm.server) |*server| server.fill(loop.fds[ipc_fds..], wm.millis());
 
         const ready = wait(&loop.fds, wm.pollTimeout()) catch |err| {
@@ -137,6 +139,8 @@ pub fn run(loop: *Loop) !void {
                 if (w.drain()) wm.scheduleReload();
             }
         }
+
+        if (loop.fds[clipboard_fd].revents != 0) wm.clipboard_read.readable();
 
         if (wm.server) |*server| server.dispatch(loop.fds[ipc_fds..], handler.handle, wm.millis());
         wm.tick();

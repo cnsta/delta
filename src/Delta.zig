@@ -18,6 +18,7 @@ const Output = @import("Output.zig");
 const OutputHead = @import("OutputHead.zig");
 const Libinput = @import("Libinput.zig");
 const Keyboard = @import("Keyboard.zig");
+const ClipboardRead = @import("ClipboardRead.zig");
 const Seat = @import("Seat.zig");
 const Window = @import("Window.zig");
 const Workspace = @import("Workspace.zig");
@@ -46,6 +47,7 @@ viewporter: ?*wp.Viewporter = null,
 single_pixel: ?*wp.SinglePixelBufferManagerV1 = null,
 shm: ?*wl.Shm = null,
 data_control: ?*ext.DataControlManagerV1 = null,
+clipboard_read: ClipboardRead = .{},
 output_manager: ?*zwlr.OutputManagerV1 = null,
 input_manager: ?*river.InputManagerV1 = null,
 libinput_config: ?*river.LibinputConfigV1 = null,
@@ -460,6 +462,7 @@ pub fn scheduleReload(delta: *Delta) void {
 
 pub fn deinit(delta: *Delta) void {
     delta.shutting_down = true;
+    delta.clipboard_read.close();
 
     while (delta.seats.first()) |seat| {
         seat.removed = true;
@@ -619,7 +622,7 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
     const secs = @divTrunc(now - since, 1000);
     switch (cause) {
         .none => {},
-        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha/notice)", .{ secs, w.identifier() }),
+        .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha/notice/flash)", .{ secs, w.identifier() }),
         .fade => |w| log.warn("animation active for {d}s, held by window {s} (fade, pending_fade={})", .{ secs, w.identifier(), w.pending_fade }),
         .workspace => |ws| log.warn("animation active for {d}s, held by workspace {d} (slide offset)", .{ secs, ws.id }),
         .scratchpad => log.warn("animation active for {d}s, held by the closing scratchpad", .{secs}),
@@ -639,6 +642,8 @@ pub fn pollTimeout(delta: *Delta) ?u64 {
 
     if (delta.stop_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
     if (delta.reload_deadline) |deadline| soonest = earliest(soonest, deadline * ms);
+
+    if (delta.clipboard_read.deadline()) |deadline| soonest = earliest(soonest, deadline * ms);
 
     var windows = delta.windows.iterator(.forward);
     while (windows.next()) |window| {
@@ -686,6 +691,7 @@ pub fn tick(delta: *Delta) void {
 
     var windows = delta.windows.iterator(.forward);
     while (windows.next()) |window| window.expireNotice(now);
+    delta.clipboard_read.tick(now);
 
     const cause = delta.animationCause();
     if (cause != .none) {

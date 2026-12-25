@@ -6,6 +6,7 @@ const wl = wayland.client.wl;
 
 const wm = &@import("Delta.zig").instance;
 const Seat = @import("Seat.zig");
+const Window = @import("Window.zig");
 
 const Clipboard = @This();
 
@@ -26,6 +27,8 @@ const takeover_ms = 500;
 
 pub const Kind = enum {
     text,
+    url,
+    urls,
     image,
     files,
     other,
@@ -33,6 +36,8 @@ pub const Kind = enum {
     pub fn message(kind: Kind) []const u8 {
         return switch (kind) {
             .text => "Copied text",
+            .url => "Copied URL",
+            .urls => "Copied URLs",
             .image => "Copied image",
             .files => "Copied files",
             .other => "Copied",
@@ -45,8 +50,26 @@ const Types = struct {
     plain: bool = false,
     image: bool = false,
     text: bool = false,
+    secret: bool = false,
+    readable: ?Readable = null,
+
+    const Readable = enum(u2) { utf8_string, plain, plain_utf8 };
 
     fn add(types: *Types, mime: []const u8) void {
+        if (std.mem.eql(u8, mime, "x-kde-passwordManagerHint")) types.secret = true;
+
+        const readable: ?Readable = if (std.mem.eql(u8, mime, "text/plain;charset=utf-8"))
+            .plain_utf8
+        else if (std.mem.eql(u8, mime, "text/plain"))
+            .plain
+        else if (std.mem.eql(u8, mime, "UTF8_STRING"))
+            .utf8_string
+        else
+            null;
+        if (readable) |new| {
+            if (types.readable == null or @backingInt(new) > @backingInt(types.readable.?)) types.readable = new;
+        }
+
         if (std.ascii.startsWithIgnoreCase(mime, "text/uri-list")) {
             types.files = true;
         } else if (std.ascii.startsWithIgnoreCase(mime, "text/plain") or
@@ -58,6 +81,15 @@ const Types = struct {
         } else if (std.ascii.startsWithIgnoreCase(mime, "text/")) {
             types.text = true;
         }
+    }
+
+    fn readAs(types: Types) ?[*:0]const u8 {
+        if (types.secret or types.kind() != .text) return null;
+        return switch (types.readable orelse return null) {
+            .plain_utf8 => "text/plain;charset=utf-8",
+            .plain => "text/plain",
+            .utf8_string => "UTF8_STRING",
+        };
     }
 
     fn kind(types: Types) Kind {
@@ -114,8 +146,8 @@ fn listener(
             args.id.setListener(*Clipboard, offerListener, clipboard);
         },
         .selection => |args| {
+            defer clipboard.dropOffer();
             const kind: ?Kind = if (args.id != null) clipboard.types.kind() else null;
-            clipboard.dropOffer();
             if (clipboard.copied(kind, wm.millis())) seat.noteCopy(kind.?);
         },
         .primary_selection => clipboard.dropOffer(),
@@ -125,6 +157,13 @@ fn listener(
             clipboard.device = null;
         },
     }
+}
+
+pub fn check(clipboard: *Clipboard, window: *Window) bool {
+    if (!wm.config.notice.detect_urls) return false;
+    const offer = clipboard.offer orelse return false;
+    const mime = clipboard.types.readAs() orelse return false;
+    return wm.clipboard_read.start(offer, mime, window);
 }
 
 fn offerListener(_: *ext.DataControlOfferV1, event: ext.DataControlOfferV1.Event, clipboard: *Clipboard) void {
@@ -165,6 +204,24 @@ test "the offered types name what was copied" {
     try expectEqual(Kind.files, kindOf(&.{ "text/plain", "text/uri-list" }));
     try expectEqual(Kind.other, kindOf(&.{"application/x-thing"}));
     try expectEqual(Kind.other, kindOf(&.{}));
+}
+
+fn readAsOf(mimes: []const []const u8) ?[]const u8 {
+    var types: Types = .{};
+    for (mimes) |mime| types.add(mime);
+    return std.mem.span(types.readAs() orelse return null);
+}
+
+test "only plain, unmarked text is read" {
+    try std.testing.expectEqualStrings(
+        "text/plain;charset=utf-8",
+        readAsOf(&.{ "UTF8_STRING", "text/plain;charset=utf-8", "text/plain" }).?,
+    );
+    try std.testing.expectEqualStrings("UTF8_STRING", readAsOf(&.{ "STRING", "UTF8_STRING" }).?);
+    try expect(readAsOf(&.{ "text/plain", "x-kde-passwordManagerHint" }) == null);
+    try expect(readAsOf(&.{ "text/plain", "text/uri-list" }) == null);
+    try expect(readAsOf(&.{"text/html"}) == null);
+    try expect(readAsOf(&.{"image/png"}) == null);
 }
 
 test "the startup selection and a cleared clipboard are not copies" {

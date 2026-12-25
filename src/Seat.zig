@@ -165,6 +165,8 @@ pub fn noteTyping(seat: *Seat) void {
 pub fn noteCopy(seat: *Seat, kind: Clipboard.Kind) void {
     if (!wm.config.notice.copy or wm.locked or seat.removed) return;
     const window = seat.focused orelse return;
+    if (!wm.config.notice.enabled) return;
+    if (kind == .text and seat.clipboard.check(window)) return;
     _ = window.showNotice(.from(kind.message()));
 }
 

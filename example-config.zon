@@ -29,6 +29,12 @@
     .notice = .{
         .enabled = true, // false = no notices at all
         .copy = true, // false = only `delctl notice`
+        // Read the start of copied text, to say "Copied URL" when it is one.
+        // false = never look at what was copied.
+        .detect_urls = true,
+        // Briefly lighten the window's border and the label.
+        .flash = true,
+        .flash_duration = 300, // ms
         // .top_left, .top_right, .bottom_left or .bottom_right
         .position = .bottom_right,
         .duration = 1500, // ms

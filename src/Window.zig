@@ -62,6 +62,7 @@ drop_preview: ?Overlay = null,
 drop_rect: geom.Rect = geom.Rect.zero,
 drop_alpha: animation.Fade = .{ .settled = 0 },
 notice: ?*Notice = null,
+flash: animation.Fade = .{ .settled = 0 },
 stashed: bool = false,
 sticky: bool = false,
 fade_alpha: animation.Fade = .{ .settled = 0 },
@@ -181,6 +182,7 @@ pub fn maybeDestroy(window: *Window) void {
     window.fade = null;
     window.destroyDropPreview();
     window.destroyNotice();
+    wm.clipboard_read.forgetWindow(window);
 
     // A hand-off only when the process is going away: an app that keeps
     // other windows open isn't handing over to anything.
@@ -499,6 +501,7 @@ pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
         window.border_focus.startedAt(),
         if (window.fade != null) window.fade_alpha.startedAt() else null,
         if (window.notice) |notice| notice.alpha.startedAt() else null,
+        window.flash.startedAt(),
     };
     for (starts) |start| {
         const s = start orelse continue;
@@ -510,7 +513,7 @@ pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
 fn still(window: *const Window) bool {
     return window.pending_move == null and window.motion == .settled and
         window.desktop_offset == .settled and window.drop_alpha == .settled and
-        window.border_focus == .settled and
+        window.border_focus == .settled and window.flash == .settled and
         (window.notice == null or window.notice.?.alpha == .settled);
 }
 
@@ -524,6 +527,7 @@ pub fn animating(window: *const Window) bool {
     if (!window.motion.done(wm.instant(), duration)) return true;
     if (!window.desktop_offset.done(wm.instant(), duration)) return true;
     if (!window.drop_alpha.done(wm.instant(), duration)) return true;
+    if (!window.flash.done(wm.instant(), wm.config.notice.flash_duration)) return true;
     if (window.notice) |notice| {
         if (!notice.alpha.done(wm.instant(), duration)) return true;
     }
@@ -603,8 +607,16 @@ pub fn showNotice(window: *Window, text: Notice.Text) bool {
     notice.text = text;
     notice.expires = wm.millis() + wm.config.notice.duration;
     notice.alpha.retarget(1, wm.instant(), animationDuration(), wm.config.animation.curve);
+    if (wm.config.notice.flash and wm.config.animation.enabled) {
+        window.flash = .{ .moving = .{ .from = 1, .to = 0, .start = wm.instant() } };
+    }
     wm.dirty = true;
     return true;
+}
+
+fn flashAmount(window: *const Window) f32 {
+    if (!wm.config.animation.enabled) return 0;
+    return window.flash.at(wm.instant(), wm.config.notice.flash_duration, wm.config.animation.curve);
 }
 
 pub fn destroyNotice(window: *Window) void {
@@ -644,6 +656,7 @@ pub fn syncNotice(window: *Window) void {
         .{ .width = window.width, .height = window.height },
         if (output) |o| o.scale else 1,
         alpha,
+        window.flashAmount(),
     );
 }
 
@@ -1050,11 +1063,13 @@ pub fn syncDecoration(window: *Window) void {
     const t = window.border_focus.at(now, duration, wm.config.animation.curve);
     if (window.border_focus.done(now, duration)) window.border_focus = .{ .settled = target };
 
-    const c = color.lerp(
+    if (window.flash.done(now, wm.config.notice.flash_duration)) window.flash = .{ .settled = 0 };
+
+    const c = color.flash(color.lerp(
         color.hex(wm.config.border.inactive),
         color.hex(wm.config.focusedBorder()),
         t,
-    );
+    ), window.flashAmount());
 
     const width = wm.config.border.width;
     const edges = window.border_edges;
