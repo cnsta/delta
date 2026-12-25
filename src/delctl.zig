@@ -21,6 +21,8 @@ const usage =
     \\                manage/render timings and counters since the last
     \\                reset; --reset zeroes them after printing
     \\  watch         follow state changes until interrupted
+    \\  notice <text>
+    \\                show a short message on the focused window
     \\  action <name> [args]
     \\                run a keybinding action, `delctl action` lists them
     \\
@@ -51,13 +53,13 @@ fn run(init: std.process.Init) !void {
     var json = false;
     var reset = false;
     var command: ?[]const u8 = null;
-    var action_args: []const []const u8 = &.{};
+    var rest: []const []const u8 = &.{};
 
     for (args[1..], 1..) |arg, i| {
-        if (command != null and std.mem.eql(u8, command.?, "action")) {
-            // The rest belongs to the action, flags included, so that
+        if (command != null and takesRest(command.?)) {
+            // The rest belongs to the command, flags included, so that
             // `delctl action spawn foot -e htop` means what it says.
-            action_args = args[i..];
+            rest = args[i..];
             break;
         } else if (std.mem.eql(u8, arg, "--json")) {
             json = true;
@@ -79,8 +81,14 @@ fn run(init: std.process.Init) !void {
         std.process.exit(2);
     };
 
+    var arena_state = std.heap.ArenaAllocator.init(gpa);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+
     const request: protocol.Request = if (std.mem.eql(u8, cmd, "action"))
-        try actionRequest(action_args)
+        try actionRequest(rest)
+    else if (std.mem.eql(u8, cmd, "notice"))
+        .{ .notice = .{ .text = try std.mem.join(arena, " ", rest) } }
     else if (std.mem.eql(u8, cmd, "stats"))
         .{ .stats = .{ .reset = reset } }
     else
@@ -89,10 +97,6 @@ fn run(init: std.process.Init) !void {
             try write(2, usage);
             std.process.exit(2);
         };
-
-    var arena_state = std.heap.ArenaAllocator.init(gpa);
-    defer arena_state.deinit();
-    const arena = arena_state.allocator();
 
     const fd = try connect(arena, init.environ_map);
     defer _ = std.c.close(fd);
@@ -114,6 +118,10 @@ fn run(init: std.process.Init) !void {
     }
 
     try render(arena, reply);
+}
+
+fn takesRest(cmd: []const u8) bool {
+    return std.mem.eql(u8, cmd, "action") or std.mem.eql(u8, cmd, "notice");
 }
 
 fn requestFor(cmd: []const u8) ?protocol.Request {
