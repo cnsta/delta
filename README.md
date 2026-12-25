@@ -52,30 +52,32 @@ small session locker.
 
 ## Building
 
-```
+```text
 zig build
 ```
 
 Needs Zig 0.17 (the flake's River build needs 0.17.1), `wayland-client`,
 `libxkbcommon`, and the Linux input headers. Run it under river:
 
-```
+```text
 river -c /path/to/delta-wm
 ```
 
 ## Nix
 
-    {
-      inputs.delta.url = "git+https://git.cnst.dev/cnst/delta";
+```text
+{
+  inputs.delta.url = "git+https://git.cnst.dev/cnst/delta";
 
-      # in your NixOS configuration
-      imports = [ inputs.delta.nixosModules.default ];
+  # in your NixOS configuration
+  imports = [ inputs.delta.nixosModules.default ];
 
-      programs.river-delta = {
-        enable = true;
-        renderer = "vulkan";
-      };
-    }
+  programs.river-delta = {
+    enable = true;
+    renderer = "vulkan";
+  };
+}
+```
 
 The module sets up a systemd user session, an XDG portal, and optionally kanshi,
 levee and wl-clip-persist. See the
@@ -96,3 +98,7 @@ Delta, because river delta.
 ## License
 
 0BSD. Derived from Isaac Freund & Vladyslav Khardel's `tinywm`.
+
+The notice font is converted from [Iosevka](https://github.com/be5invis/Iosevka)
+Term Slab. `src/util/font_data.zig` is under the SIL Open Font License 1.1
+(`src/util/OFL.txt`).

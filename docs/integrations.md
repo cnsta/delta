@@ -24,6 +24,6 @@ picked when that socket exists.
 
 ## levee
 
-[levee](https://git.cnst.dev/cnst/levee) is a small session locker built
-alongside delta. The NixOS module packages it with its PAM service and can lock
-through swayidle; see [NixOS module › Locking](nixos.md#locking).
+[levee](levee.md) is a small session locker built alongside delta. The NixOS
+module packages it with its PAM service and can lock through swayidle; see
+[NixOS module › Locking](nixos.md#locking).

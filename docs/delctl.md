@@ -42,9 +42,9 @@ delctl stats                        # manage/render timings and counters; --rese
     `outputs_changed`).
 
 `notice <text>`
-:   Show a short message in a corner of the focused window. ASCII only (other
-    characters become `?`), at most 64 characters, and cut to the window's
-    width. See [Notices](config/reference.md#notices).
+:   Show a short message in a corner of the focused window. ASCII and Latin-1
+    only (other characters become `?`), at most 64 characters, and cut to the
+    window's width. See [Notices](config/reference.md#notices).
 
 `action <name> [args]` {#actions}
 :   Run a keybinding action. Without a name it lists every action and its

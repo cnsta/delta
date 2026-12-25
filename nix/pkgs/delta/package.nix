@@ -72,7 +72,10 @@ stdenv.mkDerivation (finalAttrs: {
   meta = {
     homepage = "https://git.cnst.dev/cnst/delta";
     description = "A window manager for river";
-    license = lib.licenses.bsd0;
+    license = [
+      lib.licenses.bsd0
+      lib.licenses.ofl # the font
+    ];
     mainProgram = "delta-wm";
     platforms = lib.platforms.linux;
   };

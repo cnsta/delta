@@ -20,6 +20,7 @@ nav = [
     { "Window rules" = "config/rules.md" },
   ] },
   { "delctl" = "delctl.md" },
+  { "levee" = "levee.md" },
   { "Integrations" = "integrations.md" },
   { "Design" = "design.md" },
 ]

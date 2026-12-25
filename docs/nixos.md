@@ -141,19 +141,20 @@ All options live under `programs.river-delta`.
 
 ### Locking
 
-[levee](https://git.cnst.dev/cnst/levee) is a small session locker, packaged
-alongside delta.
+[levee](levee.md) is a small session locker, packaged alongside delta. Its look
+and timing are set in [its own config](levee.md#configuration).
 
 `levee.enable`, `levee.package`
 :   Installs levee and registers its PAM service. This alone doesn't lock on
     idle.
 
 `levee.blankOutputs`
-:   Default `true`. Wraps levee so it turns every output off with wlopm once
-    its fade is black, and back on at the next input, for idle and manual
-    locks alike. When that happens is up to levee's own `config.zon` (`.fade`);
-    the wrapper's flags override `.fade.on_black`/`.fade.on_wake` there.
-    `levee.wlopmPackage` picks the wlopm.
+:   Default `true`. Wraps levee so it turns every output off with wlopm once its
+    fade is black, and back on at the next input, for idle and manual locks
+    alike. When that happens is up to levee's own `config.zon`
+    ([`.fade`](levee.md#fade)); the wrapper's flags override
+    `.fade.on_black`/`.fade.on_wake` there. `levee.wlopmPackage` picks the
+    wlopm.
 
 `levee.idle.enable`, `.package`, `.lockTimeout`, `.extraArgs`
 :   swayidle, locking via levee after `lockTimeout` seconds of inactivity
