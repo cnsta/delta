@@ -5,6 +5,7 @@ const protocol = @import("protocol.zig");
 const snapshot = @import("snapshot.zig");
 
 const cli = @import("../cli.zig");
+const Notice = @import("../Notice.zig");
 const spawn = @import("../spawn.zig").spawn;
 const Stats = @import("../util/stats.zig");
 
@@ -102,6 +103,20 @@ fn reply(arena: std.mem.Allocator, request: []const u8, streaming: *bool, may_st
             wm.dirty = true;
 
             return try stringify(arena, protocol.Reply{ .ok = {} });
+        },
+
+        .notice => |notice| {
+            const reason: ?[]const u8 = reason: {
+                const text: Notice.Text = .from(notice.text);
+                if (text.len == 0) break :reason "a notice needs text";
+                if (!wm.config.notice.enabled) break :reason "notices are disabled in the config";
+                if (wm.locked) break :reason "the session is locked";
+                const seat = wm.activeSeat() orelse break :reason "no seat";
+                const window = seat.focused orelse break :reason "no window is focused";
+                if (!window.showNotice(text)) break :reason "the focused window cannot show a notice";
+                break :reason null;
+            };
+            return try stringify(arena, if (reason) |r| protocol.Reply{ .err = r } else protocol.Reply{ .ok = {} });
         },
 
         .stats => |options| {

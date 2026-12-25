@@ -15,6 +15,12 @@ pub const Request = union(enum) {
     event_stream,
 
     stats: StatsRequest,
+
+    notice: NoticeRequest,
+};
+
+pub const NoticeRequest = struct {
+    text: []const u8,
 };
 
 pub const StatsRequest = struct {
@@ -626,4 +632,15 @@ test "output details round-trip" {
     try std.testing.expect(!output.modes[1].current);
     try std.testing.expectEqual(@as(i32, 340), output.physical.?.height);
     try std.testing.expect(!parsed.value.outputs[1].enabled);
+}
+
+test "a notice request keeps its exact shape" {
+    const gpa = std.testing.allocator;
+    const line = try std.json.Stringify.valueAlloc(gpa, Request{ .notice = .{ .text = "Build \"done\"" } }, .{});
+    defer gpa.free(line);
+    try std.testing.expectEqualStrings("{\"notice\":{\"text\":\"Build \\\"done\\\"\"}}", line);
+
+    const parsed = try std.json.parseFromSlice(Request, gpa, line, .{});
+    defer parsed.deinit();
+    try std.testing.expectEqualStrings("Build \"done\"", parsed.value.notice.text);
 }
