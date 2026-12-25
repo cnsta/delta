@@ -7,7 +7,7 @@
 delctl windows                      # also: outputs, workspaces, layers, focused, version, watch
 delctl action focus_workspace 3
 delctl action spawn foot -e htop
-delctl notice "Build done"           # a short message on the focused window
+delctl notice "Build done"          # a short message on the focused window
 delctl action                       # list every action and its arguments
 delctl stats                        # manage/render timings and counters; --reset zeroes them
 ```
