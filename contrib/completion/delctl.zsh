@@ -12,6 +12,7 @@ _delctl() {
     "version:delta's version"
     'stats:Manage/render timings and counters'
     'watch:Follow state changes until interrupted'
+    'notice:Show a short message on the focused window'
     'action:Run a keybinding action'
   )
 

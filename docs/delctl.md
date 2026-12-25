@@ -7,6 +7,7 @@
 delctl windows                      # also: outputs, workspaces, layers, focused, version, watch
 delctl action focus_workspace 3
 delctl action spawn foot -e htop
+delctl notice "Build done"           # a short message on the focused window
 delctl action                       # list every action and its arguments
 delctl stats                        # manage/render timings and counters; --reset zeroes them
 ```
@@ -39,6 +40,11 @@ delctl stats                        # manage/render timings and counters; --rese
 :   Follow state changes until interrupted. Prints one JSON event per line
     (`workspaces_changed`, `windows_changed`, `window_focus_changed`,
     `outputs_changed`).
+
+`notice <text>`
+:   Show a short message in a corner of the focused window. ASCII only (other
+    characters become `?`), at most 64 characters, and cut to the window's
+    width. See [Notices](config/reference.md#notices).
 
 `action <name> [args]` {#actions}
 :   Run a keybinding action. Without a name it lists every action and its

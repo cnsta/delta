@@ -12,6 +12,7 @@ complete -c delctl -n __fish_use_subcommand -a focused -d "The focused window, i
 complete -c delctl -n __fish_use_subcommand -a version -d "delta's version"
 complete -c delctl -n __fish_use_subcommand -a stats -d "Manage/render timings and counters"
 complete -c delctl -n __fish_use_subcommand -a watch -d "Follow state changes until interrupted"
+complete -c delctl -n __fish_use_subcommand -a notice -d "Show a short message on the focused window"
 complete -c delctl -n __fish_use_subcommand -a action -d "Run a keybinding action"
 
 complete -c delctl -l json -d "Print delta's reply verbatim"

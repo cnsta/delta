@@ -33,6 +33,34 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 `.drop_preview.color` = `.accent_color`
 :   Where a dragged tile will land. It fades in and out with `.animation`.
 
+## Notices
+
+A small label in a corner of a window. delta shows one on the focused window
+when something was copied ("Copied text", "Copied image", "Copied files"), so a
+copy that didn't happen, such as Ctrl+C in a terminal, shows nothing. delta only
+looks at the type of what was copied, never at the contents.
+[`delctl notice`](../delctl.md) shows your own text.
+
+`.notice.enabled` = `true`
+:   `false` turns off every notice.
+
+`.notice.copy` = `true`
+:   Confirm copies. `false` leaves only `delctl notice`.
+
+`.notice.position` = `.bottom_right`
+:   `.top_left`, `.top_right`, `.bottom_left` or `.bottom_right`.
+
+`.notice.duration` = `1500`
+:   How long it stays, in ms. It fades in and out with `.animation`.
+
+`.notice.scale` = `1`
+:   Text size, a whole number from 1 to 4.
+
+`.notice.color` = `.border.focused`
+
+`.notice.text_color` = unset
+:   Unset picks black or white, whichever reads better on `.notice.color`.
+
 ## Layout
 
 `.layout.split_bias` = `1.0`

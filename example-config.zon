@@ -24,6 +24,19 @@
     // Where a dragged tile will land (fades in and out with .animation).
     // .drop_preview = .{ .color = 0x83a598 }, // default: .accent_color
 
+    // A small label in a corner of the focused window when something was
+    // copied, or for `delctl notice <text>`.
+    .notice = .{
+        .enabled = true, // false = no notices at all
+        .copy = true, // false = only `delctl notice`
+        // .top_left, .top_right, .bottom_left or .bottom_right
+        .position = .bottom_right,
+        .duration = 1500, // ms
+        .scale = 1, // text size, 1 to 4
+        // .color = 0x4c7a5d, // default: the focused border's color
+        // .text_color = 0xffffff, // default: black or white by contrast
+    },
+
     .input = .{
         // Key repeat for every keyboard and for repeating bindings: delay in
         // ms, rate in repeats per second (0 = no repeat).

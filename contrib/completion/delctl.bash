@@ -5,7 +5,7 @@ _delctl() {
   COMPREPLY=()
   cur="${COMP_WORDS[COMP_CWORD]}"
 
-  commands="outputs workspaces windows layers focused version stats watch action"
+  commands="outputs workspaces windows layers focused version stats watch notice action"
   options="--json -h --help"
 
   # One command per invocation. Once it is present, only options remain.
