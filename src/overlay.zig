@@ -91,6 +91,12 @@ pub fn create(window: *Window) ?Overlay {
     defer empty.destroy();
 
     surface.setInputRegion(empty);
+    viewport.setSource(
+        wl.Fixed.fromInt(0),
+        wl.Fixed.fromInt(0),
+        wl.Fixed.fromInt(1),
+        wl.Fixed.fromInt(1),
+    );
 
     return .{
         .surface = surface,
@@ -138,13 +144,7 @@ pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Col
         return;
     };
 
-    overlay.viewport.setSource(
-        wl.Fixed.fromInt(0),
-        wl.Fixed.fromInt(0),
-        wl.Fixed.fromInt(1),
-        wl.Fixed.fromInt(1),
-    );
-    overlay.viewport.setDestination(size.width, size.height);
+    if (!size.eql(overlay.applied.size)) overlay.viewport.setDestination(size.width, size.height);
 
     overlay.surface.attach(buffer, 0, 0);
     overlay.surface.damageBuffer(0, 0, std.math.maxInt(i32), std.math.maxInt(i32));
