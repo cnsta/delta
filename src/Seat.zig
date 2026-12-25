@@ -23,6 +23,8 @@ const Workspace = @import("Workspace.zig");
 const XkbBinding = @import("input/XkbBinding.zig");
 const Config = @import("Config.zig");
 
+const Clipboard = @import("Clipboard.zig");
+
 const Seat = @This();
 const log = std.log.scoped(.seat);
 
@@ -66,6 +68,8 @@ output: ?*Output = null,
 last_workspace: ?Workspace.Id = null,
 
 ipc_args: std.heap.ArenaAllocator,
+
+clipboard: Clipboard = .{},
 
 pub const LayerFocus = enum { none, non_exclusive, exclusive };
 
@@ -119,6 +123,7 @@ pub fn maybeDestroy(seat: *Seat) void {
     while (seat.pointer_bindings.first()) |binding| binding.destroy();
 
     if (seat.shell) |shell| shell.destroy();
+    seat.clipboard.deinit();
 
     var windows = wm.windows.iterator(.forward);
     while (windows.next()) |window| {
@@ -155,6 +160,12 @@ pub fn noteTyping(seat: *Seat) void {
     seat.last_input = .keyboard;
     if (seat.layer_focus != .none) return;
     if (seat.focused) |w| w.interacted = true;
+}
+
+pub fn noteCopy(seat: *Seat, kind: Clipboard.Kind) void {
+    if (!wm.config.notice.copy or wm.locked or seat.removed) return;
+    const window = seat.focused orelse return;
+    _ = window.showNotice(.from(kind.message()));
 }
 
 fn armTyping(seat: *Seat) void {
@@ -1121,7 +1132,7 @@ fn listener(_: *river.SeatV1, event: river.SeatV1.Event, seat: *Seat) void {
             seat.typing_armed = false;
             seat.typed = true;
         },
-        .wl_seat => {},
+        .wl_seat => |args| seat.clipboard.init(seat, args.name),
         .shell_surface_interaction => {},
         .op_delta_touch, .op_release_touch, .op_cancel_touch => {},
     }
