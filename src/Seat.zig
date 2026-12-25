@@ -120,6 +120,16 @@ pub fn maybeDestroy(seat: *Seat) void {
 
     if (seat.shell) |shell| shell.destroy();
 
+    var windows = wm.windows.iterator(.forward);
+    while (windows.next()) |window| {
+        switch (window.pointer_request) {
+            .none => {},
+            inline .move, .resize => |args| if (args.seat == seat) {
+                window.pointer_request = .none;
+            },
+        }
+    }
+
     if (wm.active_seat == seat) wm.active_seat = null;
 
     seat.ipc_args.deinit();
@@ -522,7 +532,7 @@ fn raise(w: *Window) void {
     w.link.remove();
     wm.windows.append(w);
 
-    w.node.placeTop();
+    if (!w.float or !w.visible()) w.node.placeTop();
     if (w.workspace) |ws| {
         w.workspace_link.remove();
         ws.windows.append(w);
@@ -861,8 +871,7 @@ fn pointerWindow(seat: *Seat) ?*Window {
 pub fn pointerMove(seat: *Seat, window: *Window) void {
     if (seat.op != .none) return;
 
-    _ = seat.focus(window);
-    raise(window);
+    if (!seat.focus(window)) raise(window);
     seat.obj.opStartPointer();
     seat.op = .{ .move = .{ .window = window } };
     seat.op_dx = 0;

@@ -80,7 +80,10 @@ pub fn maybeDestroy(output: *Output) void {
 
     if (wm.scratchpad.output == output) {
         wm.scratchpad.output = null;
-        wm.scratchpad_open = false;
+        if (wm.scratchpad_open) {
+            wm.scratchpad_open = false;
+            wm.publishShowDesktop();
+        }
     }
 
     var workspaces = wm.workspaces.iterator(.forward);
@@ -95,6 +98,12 @@ pub fn maybeDestroy(output: *Output) void {
 
     var windows = list.safeIterator(Window, .link, &wm.windows);
     while (windows.next()) |window| {
+        switch (window.fullscreen_request) {
+            .enter => |hint| if (hint == output) {
+                window.fullscreen_request = .{ .enter = null };
+            },
+            else => {},
+        }
         if (window.fullscreen != output and window.fullscreen_applied != output) continue;
 
         if (!wm.shutting_down) window.obj.informNotFullscreen();
@@ -259,10 +268,12 @@ fn listener(_: *river.OutputV1, event: river.OutputV1.Event, output: *Output) vo
         .position => |args| {
             output.x = args.x;
             output.y = args.y;
+            wm.ipc_dirty = true;
         },
         .dimensions => |args| {
             output.width = args.width;
             output.height = args.height;
+            wm.ipc_dirty = true;
         },
 
         .wl_output => |args| {
@@ -317,6 +328,9 @@ fn wlOutputListener(_: *wl.Output, event: wl.Output.Event, output: *Output) void
         .name => |args| _ = string.replace(wm.gpa, &output.name, args.name) catch
             fatal("Out of memory.", .{}),
 
-        else => {},
+        .done => {
+            wm.ipc_dirty = true;
+            wm.dirty = true;
+        },
     }
 }

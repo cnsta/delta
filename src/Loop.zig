@@ -85,6 +85,7 @@ pub fn run(loop: *Loop) !void {
         }
 
         if (loop.display.flush() != .SUCCESS) return loop.lost(.read_prepared);
+        loop.fds[watch_fd].fd = if (loop.watcher) |w| w.fd else -1; // -1 once it gave up
         if (wm.server) |*server| server.fill(loop.fds[ipc_fds..], wm.millis());
 
         const ready = wait(&loop.fds, wm.pollTimeout()) catch |err| {

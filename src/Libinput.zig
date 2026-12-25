@@ -125,11 +125,11 @@ fn listener(_: *river.LibinputDeviceV1, event: river.LibinputDeviceV1.Event, dev
     }
 }
 
-pub fn applyAll() void {
+pub fn applyAll(touchpads: bool, pointers: bool) void {
     var it = wm.libinput_devices.iterator(.forward);
     while (it.next()) |device| {
-        if (device.touchpad) device.applyTouchpad(wm.config.input.touchpad);
-        if (device.pointer) device.applyPointer(wm.config.input.pointer);
+        if (touchpads and device.touchpad) device.applyTouchpad(wm.config.input.touchpad);
+        if (pointers and device.pointer) device.applyPointer(wm.config.input.pointer);
     }
 }
 

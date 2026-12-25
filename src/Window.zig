@@ -415,18 +415,18 @@ pub fn syncFade(window: *Window) void {
     const duration = wm.config.animation.fade_duration;
     const now = wm.instant();
 
-    const alpha = window.fade_alpha.at(now, duration, wm.config.animation.curve);
+    if (window.fade_alpha.done(now, duration)) {
+        fade.destroy();
+        window.fade = null;
+        return;
+    }
 
+    const alpha = window.fade_alpha.at(now, duration, wm.config.animation.curve);
     fade.update(
         geom.Point.zero,
         window.slot.size(),
         Overlay.Color.rgba(wm.config.animation.fade_color, alpha),
     );
-
-    if (window.fade_alpha.done(now, duration)) {
-        fade.destroy();
-        window.fade = null;
-    }
 }
 
 pub fn syncFadeState(window: *Window) void {
@@ -450,13 +450,13 @@ pub fn syncFadeState(window: *Window) void {
 }
 
 pub fn fading(window: *const Window) bool {
+    if (!window.pending_fade and window.fade == null) return false;
     if (!wm.config.animation.enabled) return false;
     if (!window.visible()) return false;
     if (wm.config.animation.fade_duration <= 0) return false;
 
     if (window.pending_fade) return window.slot.width > 0 and window.slot.height > 0;
 
-    if (window.fade == null) return false;
     return !window.fade_alpha.done(wm.instant(), wm.config.animation.fade_duration);
 }
 
@@ -503,7 +503,14 @@ pub fn newestAnimationStart(window: *const Window) ?animation.Instant {
     return newest;
 }
 
+fn still(window: *const Window) bool {
+    return window.pending_move == null and window.motion == .settled and
+        window.desktop_offset == .settled and window.drop_alpha == .settled and
+        window.border_focus == .settled;
+}
+
 pub fn animating(window: *const Window) bool {
+    if (window.still()) return false;
     if (!wm.config.animation.enabled) return false;
     if (!window.visible()) return false;
 
@@ -1117,6 +1124,7 @@ pub fn manage(window: *Window) void {
             window.fullscreen = hint orelse window.currentOutput();
             window.fullscreen_deferred = window.fullscreen == null;
             window.manual.fullscreen = true;
+            wm.ipc_dirty = true;
         },
         .exit => {
             window.fullscreen = null;

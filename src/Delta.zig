@@ -342,7 +342,7 @@ fn settleScratchpad(delta: *Delta) void {
     delta.dirty = true;
 }
 
-fn publishShowDesktop(delta: *Delta) void {
+pub fn publishShowDesktop(delta: *Delta) void {
     const server = if (delta.server) |*s| s else return;
     if (!server.hasStreamingClients()) return;
 
@@ -417,6 +417,12 @@ pub fn reload(delta: *Delta) void {
     };
 
     if (parsed) |next| {
+        const input = delta.config.input;
+        const new = next.config.input;
+        const cursor_changed = !input.cursor.sameTheme(new.cursor);
+        const touchpad_changed = !std.meta.eql(input.touchpad, new.touchpad);
+        const pointer_changed = !std.meta.eql(input.pointer, new.pointer);
+
         var old = delta.config_arena;
         delta.config = next.config;
         delta.config_arena = next.arena;
@@ -425,10 +431,10 @@ pub fn reload(delta: *Delta) void {
         var it = list.safeIterator(Seat, .link, &delta.seats);
         while (it.next()) |seat| {
             seat.reloadBindings();
-            seat.applyCursorTheme();
+            if (cursor_changed) seat.applyCursorTheme();
         }
         delta.exportCursorEnv();
-        Libinput.applyAll();
+        Libinput.applyAll(touchpad_changed, pointer_changed);
         Keyboard.applyAll();
 
         delta.dirty = true;
