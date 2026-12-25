@@ -81,6 +81,8 @@ pub fn build(b: *std.Build) void {
     ctl.root_module.link_libc = true;
     b.installArtifact(ctl);
 
+    b.installFile("src/util/OFL.txt", "share/licenses/delta/OFL.txt");
+
     const ctl_step = b.step("ctl", "Build delctl only");
     ctl_step.dependOn(&b.addInstallArtifact(ctl, .{}).step);
 
