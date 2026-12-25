@@ -36,6 +36,14 @@ const Client = struct {
 
     out: [out_capacity]u8 = undefined,
     out_len: usize = 0,
+
+    fn reset(client: *Client, fd: posix.fd_t, now: i64) void {
+        client.fd = fd;
+        client.streaming = false;
+        client.last_active = now;
+        client.in_len = 0;
+        client.out_len = 0;
+    }
 };
 
 pub fn init(path: []const u8) ?Server {
@@ -180,7 +188,7 @@ fn accept(server: *Server, now: i64) void {
         const fd: posix.fd_t = @intCast(rc);
 
         const slot = server.free().?;
-        slot.* = .{ .fd = fd, .last_active = now };
+        slot.reset(fd, now);
     }
 }
 
@@ -203,7 +211,7 @@ fn drop(server: *Server, client: *Client) void {
     if (client.fd < 0) return;
 
     _ = std.c.close(client.fd);
-    client.* = .{};
+    client.reset(-1, 0);
 }
 
 fn read(server: *Server, client: *Client, handler: Handler) void {
