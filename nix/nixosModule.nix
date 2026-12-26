@@ -55,7 +55,25 @@
 
     ${cfg.extraSessionCommands}
 
-    exec ${cfg.windowManager.command}
+    failures=0
+    since=$SECONDS
+    while :; do
+      ${cfg.windowManager.command} && exit 0
+      status=$?
+
+      if [ $((SECONDS - since)) -gt 60 ]; then
+        failures=0
+        since=$SECONDS
+      fi
+      failures=$((failures + 1))
+      if [ "$failures" -ge 5 ]; then
+        echo "river-init: ${cfg.windowManager.name} failed $failures times within a minute (last status $status), giving up" >&2
+        exit "$status"
+      fi
+
+      echo "river-init: ${cfg.windowManager.name} exited with status $status, restarting it" >&2
+      ${pkgs.coreutils}/bin/sleep 1
+    done
   '';
 
   sessionScript = pkgs.writeShellScript "river-session" ''
@@ -379,8 +397,11 @@ in {
         default = "${cfg.windowManager.package}/bin/${cfg.windowManager.name}";
         defaultText = lib.literalMD "`\${windowManager.package}/bin/\${windowManager.name}`";
         description = ''
-          Command river execs as the window manager. Swap this out to run a
-          different river window manager without touching anything else.
+          Command the init script runs as the window manager. Swap this out to
+          run a different river window manager without touching anything else.
+
+          If it fails, it is started again after a second, until it has failed
+          5 times within a minute. Exit status 0 is a deliberate stop.
         '';
       };
     };

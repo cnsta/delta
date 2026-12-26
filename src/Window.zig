@@ -600,9 +600,9 @@ const drop_preview_opacity = 0.35;
 
 pub fn showNotice(window: *Window, text: Notice.Text) bool {
     if (!wm.config.notice.enabled or text.len == 0) return false;
-    if (!window.visible() or !window.sized()) return false;
+    if (window.closed or !window.visible() or !window.sized()) return false;
 
-    if (window.notice == null) window.notice = Notice.create(window) orelse return false;
+    if (window.notice == null) window.notice = Notice.create() orelse return false;
     const notice = window.notice.?;
     notice.text = text;
     notice.expires = wm.millis() + wm.config.notice.duration;
@@ -653,6 +653,7 @@ pub fn syncNotice(window: *Window) void {
 
     const output = window.currentOutput();
     notice.draw(
+        window,
         .{ .width = window.width, .height = window.height },
         if (output) |o| o.scale else 1,
         alpha,

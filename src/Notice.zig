@@ -18,9 +18,8 @@ const Notice = @This();
 
 const log = std.log.scoped(.window);
 
-surface: *wl.Surface,
-viewport: *wp.Viewport,
-decoration: *river.DecorationV1,
+objects: ?Objects = null,
+failed: bool = false,
 
 text: Text = .{},
 alpha: animation.Fade = .{ .settled = 0 },
@@ -46,59 +45,71 @@ const Look = struct {
     }
 };
 
-pub fn create(window: *Window) ?*Notice {
-    const compositor = wm.compositor orelse return null;
-    const viewporter = wm.viewporter orelse return null;
-    if (wm.shm == null) return null;
+const Objects = struct {
+    surface: *wl.Surface,
+    viewport: *wp.Viewport,
+    decoration: *river.DecorationV1,
 
-    const surface = compositor.createSurface() catch {
-        log.err("cannot create a notice surface", .{});
-        return null;
-    };
+    fn create(window: *Window) ?Objects {
+        const compositor = wm.compositor orelse return null;
+        const viewporter = wm.viewporter orelse return null;
 
-    const viewport = viewporter.getViewport(surface) catch {
-        log.err("cannot create a notice viewport", .{});
-        surface.destroy();
-        return null;
-    };
+        const surface = compositor.createSurface() catch {
+            log.err("cannot create a notice surface", .{});
+            return null;
+        };
 
-    const decoration = window.obj.getDecorationAbove(surface) catch {
-        log.err("cannot create a notice decoration", .{});
-        viewport.destroy();
-        surface.destroy();
-        return null;
-    };
+        const viewport = viewporter.getViewport(surface) catch {
+            log.err("cannot create a notice viewport", .{});
+            surface.destroy();
+            return null;
+        };
 
-    const empty = compositor.createRegion() catch {
-        log.err("cannot create an empty region", .{});
-        decoration.destroy();
-        viewport.destroy();
-        surface.destroy();
-        return null;
-    };
-    defer empty.destroy();
-    surface.setInputRegion(empty);
+        const decoration = window.obj.getDecorationAbove(surface) catch {
+            log.err("cannot create a notice decoration", .{});
+            viewport.destroy();
+            surface.destroy();
+            return null;
+        };
+        const objects: Objects = .{ .surface = surface, .viewport = viewport, .decoration = decoration };
+
+        const empty = compositor.createRegion() catch {
+            log.err("cannot create an empty region", .{});
+            objects.destroy();
+            return null;
+        };
+        defer empty.destroy();
+        surface.setInputRegion(empty);
+
+        return objects;
+    }
+
+    fn destroy(objects: Objects) void {
+        objects.decoration.destroy();
+        objects.viewport.destroy();
+        objects.surface.destroy();
+    }
+};
+
+/// Safe at any time: nothing is sent to River until the first draw.
+pub fn create() ?*Notice {
+    if (wm.compositor == null or wm.viewporter == null or wm.shm == null) return null;
 
     const notice = wm.gpa.create(Notice) catch {
         log.err("out of memory for a notice", .{});
-        decoration.destroy();
-        viewport.destroy();
-        surface.destroy();
         return null;
     };
-    notice.* = .{ .surface = surface, .viewport = viewport, .decoration = decoration };
+    notice.* = .{};
     return notice;
 }
 
 pub fn destroy(notice: *Notice) void {
-    notice.decoration.destroy();
-    notice.viewport.destroy();
-    notice.surface.destroy();
+    if (notice.objects) |objects| objects.destroy();
     if (notice.canvas) |*canvas| canvas.deinit();
     wm.gpa.destroy(notice);
 }
 
-pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, flash: f32) void {
+pub fn draw(notice: *Notice, window: *Window, content: geom.Size, output_scale: i32, alpha: f32, flash: f32) void {
     const config = &wm.config.notice;
     const text = notice.text.fit(maxChars(content, config.scale));
     if (text.len == 0) return notice.hide();
@@ -113,9 +124,16 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
         .foreground = wm.config.noticeTextColor(),
     };
 
+    if (notice.objects == null) {
+        if (notice.failed) return;
+        notice.objects = Objects.create(window);
+        notice.failed = notice.objects == null;
+    }
+    const objects = notice.objects orelse return;
+
     const offset = place(config.position, content, look.size);
     if (notice.offset == null or !notice.offset.?.eql(offset)) {
-        notice.decoration.setOffset(offset.x, offset.y);
+        objects.decoration.setOffset(offset.x, offset.y);
         notice.offset = offset;
     }
 
@@ -153,11 +171,11 @@ pub fn draw(notice: *Notice, content: geom.Size, output_scale: i32, alpha: f32, 
     paint(canvas.pixels(slot), canvas.mask, look);
 
     canvas.busy[slot] = true;
-    notice.viewport.setDestination(look.size.width, look.size.height);
-    notice.surface.attach(canvas.buffers[slot], 0, 0);
-    notice.surface.damageBuffer(0, 0, std.math.maxInt(i32), std.math.maxInt(i32));
-    notice.decoration.syncNextCommit();
-    notice.surface.commit();
+    objects.viewport.setDestination(look.size.width, look.size.height);
+    objects.surface.attach(canvas.buffers[slot], 0, 0);
+    objects.surface.damageBuffer(0, 0, std.math.maxInt(i32), std.math.maxInt(i32));
+    objects.decoration.syncNextCommit();
+    objects.surface.commit();
     notice.applied = look;
 }
 
@@ -168,9 +186,10 @@ const max_output_scale = font.max_size / base_size / 4;
 fn hide(notice: *Notice) void {
     notice.starved = false;
     if (notice.applied == null) return;
-    notice.surface.attach(null, 0, 0);
-    notice.decoration.syncNextCommit();
-    notice.surface.commit();
+    const objects = notice.objects orelse return;
+    objects.surface.attach(null, 0, 0);
+    objects.decoration.syncNextCommit();
+    objects.surface.commit();
     notice.applied = null;
 }
 

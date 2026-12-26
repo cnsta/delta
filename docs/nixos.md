@@ -58,10 +58,14 @@ All options live under `programs.river-delta`.
     compile-time", which on a real session is a black screen.
 
 `windowManager.name`, `windowManager.package`, `windowManager.command`
-:   The binary river execs as its window manager. Default:
+:   The binary river runs as its window manager. Default:
     `${package}/bin/delta-wm`. River 0.5 spawns the window manager itself over a
     private socket, so it can't be a separate systemd unit. Swap `command` to
     run another river window manager without touching anything else.
+
+    If it crashes, it is started again after a second and your apps stay open,
+    but delta doesn't remember which workspace each window was on. After 5
+    failures within a minute it isn't started again; the journal says so.
 
 `notifyOnUpdate`
 :   Default `true`. `notify-send` when a switch updates river or the window
