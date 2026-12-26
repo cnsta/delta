@@ -34,8 +34,8 @@ Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
   acceleration (flat, adaptive or a maccel-style curve), touchpad settings,
   cursor theme, multi-seat.
 - **Integration:** layer shell (bars, launchers, lock screens), live config
-  reload, an IPC with a CLI ([`delctl`](delctl.md), which can also run any
-  keybinding action).
+  reload, an IPC socket and [`delctl`](delctl.md), a CLI that can run any
+  keybinding action.
 
 ## What's missing
 
@@ -49,6 +49,6 @@ Only tested on NixOS.
 
 ## Where to next
 
-- [Installation](install.md): build it, run it under river.
-- [NixOS module](nixos.md): the `programs.river-delta` session.
-- [Configuration](config/index.md): `~/.config/delta/config.zon`.
+- [Installation](install.md)
+- [NixOS module](nixos.md)
+- [Configuration](config/index.md)

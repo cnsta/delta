@@ -1,9 +1,8 @@
 # NixOS module
 
-`nixosModules.default` (import it from the flake, see
-[Installation](install.md#nix)) runs river and delta as a systemd user session.
-It also sets up an XDG portal, and optionally kanshi, wl-clip-persist, levee and
-swayidle.
+`nixosModules.default`, [imported from the flake](install.md#nix), runs river
+and delta as a systemd user session. It also sets up an XDG portal, and
+optionally kanshi, wl-clip-persist, levee and swayidle.
 
 ```nix
 programs.river-delta = {
@@ -85,7 +84,7 @@ All options live under `programs.river-delta`.
     profiles, and `/run/current-system/sw/bin`.
 
 `extraPackages`
-:   Extra packages to install system-wide alongside river.
+:   Installed system-wide.
 
 `extraSessionCommands`
 :   Shell run inside the compositor after the environment is published and
@@ -145,8 +144,8 @@ All options live under `programs.river-delta`.
 
 ### Locking
 
-[levee](levee.md) is a small session locker, packaged alongside delta. Its look
-and timing are set in [its own config](levee.md#configuration).
+[levee](levee.md)'s look and timing are set in
+[its own config](levee.md#configuration).
 
 `levee.enable`, `levee.package`
 :   Installs levee and registers its PAM service. This alone doesn't lock on

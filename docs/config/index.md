@@ -1,9 +1,8 @@
 # Configuration
 
 delta reads `$XDG_CONFIG_HOME/delta/config.zon`, falling back to
-`~/.config/delta/config.zon`. The file is optional: every field has a default,
-and anything you omit keeps it. `example-config.zon` in the repository is a
-commented starting point.
+`~/.config/delta/config.zon`. The file and every field in it are optional.
+`example-config.zon` in the repository is a commented starting point.
 
 ```zig
 .{
@@ -32,8 +31,8 @@ commented starting point.
 ```
 
 - [Reference](reference.md): every option and its default.
-- [Bindings and actions](bindings.md): keys, buttons and what they can do.
-- [Window rules](rules.md): per-app placement, floating and sizing.
+- [Bindings and actions](bindings.md)
+- [Window rules](rules.md)
 
 ## Reloading
 
@@ -48,10 +47,10 @@ configuration**, and runs `.on_error` with the message as its last argument:
 ```
 
 Errors carry a position, such as `config:12:5: error: ...`. Unknown fields are
-errors too, so a typo reports itself instead of being silently ignored.
+errors too.
 
 ## Why ZON
 
-ZON is Zig's own data format. Using it means delta needs no parser of its own
-and no extra dependency, type and field errors come for free, and it generates
-cleanly from Nix.
+ZON is Zig's data format, so delta needs no parser of its own and no extra
+dependency, type and field errors come for free, and it generates cleanly from
+Nix.

@@ -32,13 +32,8 @@ Every matching rule applies, with later rules winning per field.
 `.excludes`
 :   A list of matchers; none may match.
 
-A matcher has any of:
-
-- `.app_id`: a glob.
-- `.title`: a glob.
-- `.dialog`: `true` or `false`.
-
-All the fields given in one matcher must match.
+A matcher takes `.app_id` and `.title` (globs) and `.dialog` (a boolean). All
+the fields given must match.
 
 A window counts as a **dialog** if it has a parent or a fixed size. Dialogs
 float by default. This is a built-in rule that runs before yours, so
@@ -46,7 +41,7 @@ float by default. This is a built-in rule that runs before yours, so
 
 ## Effects
 
-`.float`, `.fullscreen`
+`.float`, `.fullscreen`, `.scratchpad`
 
 `.workspace`
 :   1 to 9.
@@ -65,9 +60,6 @@ float by default. This is a built-in rule that runs before yours, so
 
 `.border = false`
 :   No border and no inset.
-
-`.scratchpad = true`
-:   Open in the scratchpad.
 
 `.sticky`
 :   The floating window follows its output's workspace.

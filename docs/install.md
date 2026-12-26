@@ -21,7 +21,7 @@ River 0.5 starts the window manager itself:
 river -c /path/to/delta-wm
 ```
 
-`delta-wm` takes a few options:
+Options:
 
 ```text
 -h, -help          Print this message and exit.
@@ -69,12 +69,10 @@ The flake's river carries two patches:
   (or `/etc/systemd/user/`);
 - `river-delta-init`: river's init script, into `~/.local/bin/` (adjust
   `ExecStart` in the unit if it lives elsewhere);
-- `river-delta-session`: the entry point for greetd or a display manager,
-  somewhere on `PATH`;
+- `river-delta-session`: the session's entry point, somewhere on `PATH`;
 - `river.desktop`: an optional desktop entry for `/usr/share/wayland-sessions/`.
 
-Install paths are also listed at the top of `river-delta.service`. Point greetd
-(or your display manager) at `river-delta-session`.
+Point greetd or your display manager at `river-delta-session`.
 
-The config file is not generated: write `~/.config/delta/config.zon` by hand
-(see [Configuration](config/index.md)). delta reloads it when you save.
+delta runs on its defaults until you write `~/.config/delta/config.zon`; see
+[Configuration](config/index.md).

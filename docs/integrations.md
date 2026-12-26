@@ -2,10 +2,8 @@
 
 ## Bars, launchers and lock screens
 
-delta supports river's layer shell, so bars, launchers, notification daemons and
-lock screens work as on any wlroots compositor. Exclusive layers (bars) reserve
-space, and `.gaps.bar` sets the gap next to them (see
-[Reference](config/reference.md#look)).
+delta supports river's layer shell, so these work as on any wlroots compositor.
+[`.gaps.bar`](config/reference.md#look) sets the gap next to a bar.
 
 ## ashell
 

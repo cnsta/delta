@@ -1,8 +1,7 @@
 # delta
 
 A window manager for the [River](https://codeberg.org/river/river) compositor.
-Visit the delta [documentation](https://docs.cnst.dev/delta) for further
-information about features and configuration options.
+See the [documentation](https://docs.cnst.dev/delta).
 
 River 0.5 splits the compositor from the window manager: river handles
 rendering, input and output configuration, and a separate client decides where
@@ -35,8 +34,7 @@ spare time as a hobby.
   acceleration (flat, adaptive or a maccel-style curve), touchpad settings,
   cursor theme, multi-seat.
 - **Integration:** layer shell (bars, launchers, lock screens), live config
-  reload, an IPC with a CLI (`delctl`, which can also run any keybinding
-  action).
+  reload, an IPC socket and `delctl`, a CLI that can run any keybinding action.
 
 **Missing:** One layout only, the same on every workspace. No actions to focus
 or send to another output, and a workspace on an unplugged monitor stays there

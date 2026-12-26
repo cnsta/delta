@@ -9,7 +9,7 @@ delctl action focus_workspace 3
 delctl action spawn foot -e htop
 delctl notice "Build done"          # a short message on the focused window
 delctl action                       # list every action and its arguments
-delctl stats                        # manage/render timings and counters; --reset zeroes them
+delctl stats                        # manage/render timings and counters
 ```
 
 ## Commands
@@ -21,13 +21,13 @@ delctl stats                        # manage/render timings and counters; --rese
 :   Every workspace that exists.
 
 `windows`
-:   Every window delta knows about.
+:   Every window.
 
 `layers`
 :   Inferred bar and exclusion margins per output.
 
 `focused`
-:   The focused window, if any.
+:   The focused window.
 
 `version`
 :   delta's version.
@@ -65,5 +65,4 @@ line-delimited JSON.
 
 ## Shell completions
 
-`contrib/completion/` has completions for bash (`delctl.bash`), fish
-(`delctl.fish`) and zsh (`delctl.zsh`).
+Completions for bash, fish and zsh are in `contrib/completion/`.

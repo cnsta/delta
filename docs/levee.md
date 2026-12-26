@@ -4,7 +4,7 @@
 alongside delta. It works on any compositor with the
 [protocols it needs](#requirements), and delta works with any other locker.
 
-Type your password and press ++enter++. ++esc++ or ++ctrl+u++ clears it.
+++esc++ or ++ctrl+u++ clears the password.
 
 ## Installation
 

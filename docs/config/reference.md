@@ -42,7 +42,6 @@ nothing.
 [`delctl notice`](../delctl.md) shows your own text.
 
 `.notice.enabled` = `true`
-:   `false` turns off every notice.
 
 `.notice.copy` = `true`
 :   Confirm copies. `false` leaves only `delctl notice`.
@@ -58,13 +57,13 @@ nothing.
     Very light colors darken instead. Needs `.animation.enabled`.
 
 `.notice.flash_duration` = `300`
-:   In ms, from 1 to 2000.
+:   From 1 to 2000.
 
 `.notice.position` = `.bottom_right`
 :   `.top_left`, `.top_right`, `.bottom_left` or `.bottom_right`.
 
 `.notice.duration` = `1500`
-:   How long it stays, in ms. It fades in and out with `.animation`.
+:   How long it stays. It fades in and out with `.animation`.
 
 `.notice.scale` = `1`
 :   Text size, a whole number from 1 to 4.
@@ -105,8 +104,7 @@ Animations are paced to each monitor's refresh rate.
 ## Spawning
 
 `.spawn.origin_workspace` = `true`
-:   A launched app opens on the workspace you launched it from, even if you
-    switched away while it was starting. See
+:   Open an app on the workspace you launched it from. See
     [Window rules › Spawn placement](rules.md#spawn-placement).
 
 `.spawn.origin_timeout_ms` = `30000`
@@ -152,13 +150,13 @@ Animations are paced to each monitor's refresh rate.
     applied live on reload. Leave the whole section out and delta never touches
     the keymap. Unset fields use libxkbcommon's defaults, including
     `XKB_DEFAULT_*` from river's environment. Set `.variant` along with
-    `.layout`, or the default variant is dropped. xkb ignores unknown
-    `.options` silently instead of reporting them.
+    `.layout`, or the default variant is dropped. xkb silently ignores unknown
+    `.options`.
 
 `.input.keyboard.devices`
 :   Per-device keymaps. The first entry whose `.name` glob matches a
-    keyboard's name replaces the top-level names for that keyboard; no match
-    means the top level. delta logs `keyboard <name>` at startup.
+    keyboard's name replaces the top-level names for that keyboard. delta logs
+    `keyboard <name>` at startup.
 
 ```zig
 .keyboard = .{
@@ -195,8 +193,7 @@ default, which keeps libinput's default:
 
 ## Pointer
 
-`.input.pointer` applies to every other pointer (mice, trackballs,
-trackpoints).
+`.input.pointer` applies to every other pointer.
 
 `.accel_profile` = unset
 :   `.flat`, `.adaptive` or `.custom`. `.custom` requires `.accel_curve`, and

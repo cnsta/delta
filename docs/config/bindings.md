@@ -32,8 +32,8 @@
 `resize`, `focus_direction`, `focus_next` and `move_direction` repeat while
 held, at `.input.repeat_delay`/`.repeat_rate`.
 
-Omit `.bindings` to keep the built-in bindings. An empty list (`.{}`) means no
-key bindings at all.
+Omit `.bindings` to keep the built-in bindings. An empty list (`.{}`) binds
+nothing.
 
 ## Pointer bindings
 
@@ -66,18 +66,14 @@ word: `delctl action focus_workspace 3`.
     [Spawn placement](rules.md#spawn-placement)).
 
 `toggle_app` *app_id glob, command…*
-:   A dropdown. The first argument is an app_id glob and the rest the command
-    that starts the app. Pressing the binding slides the app in over the
-    current workspace (floating, sized by its window rule), pressing it again
-    hides it, and if it isn't running it is spawned.
+:   A dropdown. The binding slides the app in over the current workspace
+    (floating, sized by its window rule), hides it again, or starts it if it
+    isn't running.
     `.{ .toggle_app = .{ "dropdown", "foot", "--app-id", "dropdown" } }`
 
 ### Windows
 
-`close`
-:   Close the focused window.
-
-`toggle_fullscreen`, `toggle_float`
+`close`, `toggle_fullscreen`, `toggle_float`
 
 `toggle_sticky`
 :   A sticky (floating) window follows its output's workspace.
@@ -90,7 +86,7 @@ word: `delctl action focus_workspace 3`.
 :   By `.layout.resize_step` pixels.
 
 `pointer_move`, `pointer_resize`
-:   Start a pointer drag; for pointer bindings.
+:   For pointer bindings.
 
 ### Focus
 
@@ -99,7 +95,7 @@ word: `delctl action focus_workspace 3`.
     returns where you were.
 
 `move_direction` *`left` | `right` | `up` | `down`*
-:   Swap the focused tile with its neighbor in that direction (tiles only).
+:   Swap the focused tile with its neighbor.
 
 `focus_next`
 :   Focus the workspace's least recently raised window; repeat to cycle.
