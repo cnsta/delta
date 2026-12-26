@@ -19,7 +19,7 @@ spare time as a hobby.
 
 - **Tiling:** dwindle (binary tree). A new window splits the focused or hovered
   tile on the pointer's side. Splits follow the tile's shape unless you flip one
-  with `toggle_split`. Drag a tile to move it; a preview shows where it lands.
+  with `toggle_split`. Drag a tile to move it, with a preview of where it lands.
 - **Windows:** floating, fullscreen, sticky floats, dropdown apps
   (`toggle_app`), keyboard and pointer resize, window rules.
 - **Workspaces:** next/previous and back-and-forth. Picking one shown on another
@@ -33,12 +33,12 @@ spare time as a hobby.
 - **Input:** key repeat, xkb keymaps with per-device overrides, pointer
   acceleration (flat, adaptive or a maccel-style curve), touchpad settings,
   cursor theme, multi-seat.
-- **Integration:** layer shell (bars, launchers, lock screens), live config
+- **Integration:** layer shell (bars, launchers), session lockers, live config
   reload, an IPC socket and `delctl`, a CLI that can run any keybinding action.
 
 **Missing:** One layout only, the same on every workspace. No actions to focus
-or send to another output, and a workspace on an unplugged monitor stays there
-(super+N still reaches it). Multi-seat is untested with more than one real seat,
+or send to another output. Workspaces on an unplugged monitor stay hidden until
+you pick them (super+N). Multi-seat is untested with more than one real seat,
 touchpad settings are untested entirely. River draws only textures and
 rectangles, so no blur or rounded corners. General hardening and time.
 
@@ -54,8 +54,9 @@ small session locker.
 zig build
 ```
 
-Needs Zig 0.17 (the flake's River build needs 0.17.1), `wayland-client`,
-`libxkbcommon`, and the Linux input headers. Run it under river:
+Needs Zig 0.17 (the flake's River build needs 0.17.1), `pkg-config`,
+`wayland-scanner`, `wayland-protocols`, `wayland-client`, `libxkbcommon` and the
+Linux input headers. Run it under river:
 
 ```text
 river -c /path/to/delta-wm
@@ -85,8 +86,8 @@ session without NixOS.
 
 ## Configuration
 
-`~/.config/delta/config.zon`, reloaded when you save. Everything has a default;
-`example-config.zon` is a commented starting point and the
+`~/.config/delta/config.zon`, reloaded when you save. Everything has a default.
+`example-config.zon` is a commented starting point, and the
 [configuration docs](https://docs.cnst.dev/delta/config/) cover every option.
 
 ## Name

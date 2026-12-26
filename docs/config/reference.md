@@ -17,7 +17,7 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 
 `.gaps.bar` = unset
 :   Gap on output edges that hold a bar (any exclusive layer-shell surface).
-    Unset means `.edge`; `0` suits a transparent bar.
+    Unset means `.edge`. `0` suits a transparent bar.
 
 `.border.width` = `2`
 
@@ -37,9 +37,9 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 
 A small label in a corner of a window. delta shows one on the focused window
 when something was copied ("Copied text", "Copied image", "Copied files",
-"Copied URL"), so a copy that didn't happen, such as Ctrl+C in a terminal, shows
-nothing.
-[`delctl notice`](../delctl.md) shows your own text.
+"Copied URL", or "Copied" for anything else), so a copy that didn't happen, such
+as Ctrl+C in a terminal, shows nothing. [`delctl notice`](../delctl.md) shows
+your own text.
 
 `.notice.enabled` = `true`
 
@@ -48,9 +48,10 @@ nothing.
 
 `.notice.detect_urls` = `true`
 :   Say "Copied URL" when the copied text is nothing but a web, FTP or file
-    address ("Copied URLs" for several, one per line). For this, delta reads the
-    first 4 KB of copied text. It is never stored, logged or passed on, and text
-    marked by a password manager is not read. `false` never reads any of it.
+    address ("Copied URLs" for several, one per line). For this, delta reads
+    copied text and judges it by the first 4 KB. It is never stored, logged or
+    passed on, and text marked by a password manager is not read. `false` never
+    reads any of it.
 
 `.notice.flash` = `true`
 :   Briefly lighten the window's border and the label when a notice appears.
@@ -63,7 +64,7 @@ nothing.
 :   `.top_left`, `.top_right`, `.bottom_left` or `.bottom_right`.
 
 `.notice.duration` = `1500`
-:   How long it stays. It fades in and out with `.animation`.
+:   How long it stays, from 1 to 60000. It fades in and out with `.animation`.
 
 `.notice.scale` = `1`
 :   Text size, a whole number from 1 to 4.
@@ -131,9 +132,10 @@ Animations are paced to each monitor's refresh rate.
     modifier-click doesn't nudge it.
 
 `.input.cursor.warp` = `.focus`
-:   `.none`; `.focus` (the pointer follows keyboard focus); or `.spawn` (also
-    to new windows opened from the keyboard, never to children or
-    click-opened ones). Switching workspace never moves the pointer.
+:   When the pointer jumps to a window. `.none` never, `.focus` when keyboard
+    focus moves, and `.spawn` also to new windows opened from the keyboard, but
+    not to children or click-opened ones. Switching workspace doesn't move the
+    pointer, except with `focus_last`.
 
 `.input.cursor.theme` = unset, `.input.cursor.size` = `24`
 :   The cursor river draws (over borders and the desktop). Also exported as
@@ -182,7 +184,8 @@ default, which keeps libinput's default:
 - `.scroll_method`: `.none`, `.two_finger` or `.edge`.
 - `.click_method`: `.none`, `.button_areas` or `.clickfinger`.
 - `.send_events`: `.enabled`, `.disabled` or `.disabled_on_external_mouse`.
-- `.accel_profile`: `.flat` or `.adaptive`; `.accel_speed`: −1 to 1.
+- `.accel_profile`: `.flat` or `.adaptive`.
+- `.accel_speed`: −1 to 1.
 
 ```zig
 .touchpad = .{ .tap = true, .natural_scroll = true, .dwt = true, .click_method = .clickfinger, .accel_speed = 0.2 },
@@ -212,10 +215,12 @@ default, which keeps libinput's default:
       (`1.5`).
     - `.mode = .synchronous`: uses `.gamma` (`1`), `.smooth` (`0.5`),
       `.motivity` (`1.5`), `.sync_speed` (`5`).
-    - Any mode: `.sens_mult` (`1`), `.input_dpi` (`1000`; leave it at 1000 if
-      udev's hwdb already sets `MOUSE_DPI`), `.max_speed` (`64`, the fastest
-      input speed in counts/ms the table covers; beyond it libinput
-      extrapolates linearly).
+    - Any mode: `.sens_mult` (`1`), `.input_dpi` (`1000`) and `.max_speed`
+      (`64`).
+
+    Leave `.input_dpi` at 1000 if udev's hwdb already sets `MOUSE_DPI`.
+    `.max_speed` is the fastest input speed in counts/ms the curve covers.
+    Beyond it libinput extrapolates linearly.
 
     maccel's `yx_ratio` and `angle_rotation` aren't supported.
 

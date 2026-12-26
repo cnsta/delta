@@ -52,7 +52,7 @@ All options live under `programs.river-delta`.
 `renderer`
 :   `WLR_RENDERER`: `"gles2"`, `"vulkan"`, `"pixman"` or `null` (wlroots
     chooses, which today means GLES2). delta draws nothing itself, so this picks
-    the renderer for everything. `vulkan` needs a wlroots built with it; without
+    the renderer for everything. `vulkan` needs a wlroots built with it. Without
     it river fails at startup with "Cannot create Vulkan renderer: disabled at
     compile-time", which on a real session is a black screen.
 
@@ -64,7 +64,7 @@ All options live under `programs.river-delta`.
 
     If it crashes, it is started again after a second and your apps stay open,
     but delta doesn't remember which workspace each window was on. After 5
-    failures within a minute it isn't started again; the journal says so.
+    failures within a minute it isn't started again, and the journal says so.
 
 `notifyOnUpdate`
 :   Default `true`. `notify-send` when a switch updates river or the window
@@ -106,11 +106,11 @@ All options live under `programs.river-delta`.
     - `enable` (default `true`): a disabled output is turned off whenever it is
       connected.
     - `width`, `height`: the mode's resolution.
-    - `refresh`: Hz. A string keeps an exact rate such as `"143.99"`; `null`
+    - `refresh`: Hz. A string keeps an exact rate such as `"143.99"`. `null`
       lets kanshi pick the mode's highest.
     - `customMode`: kanshi's `mode --custom`, for a mode the output doesn't
       advertise.
-    - `position = { x; y; }`: logical pixels; `null` lets kanshi place it.
+    - `position = { x; y; }`: logical pixels. `null` lets kanshi place it.
     - `scale` (default `1`), `transform` (`"normal"`, `"90"`, `"180"`, `"270"`,
       `"flipped"`, `"flipped-90"`, `"flipped-180"`, `"flipped-270"`).
     - `adaptiveSync`: VRR.
@@ -120,7 +120,7 @@ All options live under `programs.river-delta`.
 
 `kanshi.enable`, `kanshi.package`, `kanshi.config`
 :   The kanshi daemon. `config` is generated from `outputs` when those are set.
-    Set it yourself to write the kanshi side by hand; when null, kanshi uses its
+    Set it yourself to write the kanshi side by hand. When null, kanshi uses its
     default search paths.
 
 `hdr.outputs`
@@ -139,7 +139,7 @@ All options live under `programs.river-delta`.
 `clipboard.persist.enable`, `.package`, `.extraArgs`
 :   wl-clip-persist, so a copy survives its app exiting (Wayland and Xwayland
     apps alike). It reads every clipboard entry into its own memory as soon as
-    it is copied. `extraArgs` defaults to `["--clipboard" "regular"]`;
+    it is copied. `extraArgs` defaults to `["--clipboard" "regular"]`.
     `"both"` also keeps the primary (middle-click) selection.
 
 ### Locking
@@ -155,7 +155,7 @@ All options live under `programs.river-delta`.
 :   Default `true`. Wraps levee so it turns every output off with wlopm once its
     fade is black, and back on at the next input, for idle and manual locks
     alike. When that happens is up to levee's own `config.zon`
-    ([`.fade`](levee.md#fade)); the wrapper's flags override
+    ([`.fade`](levee.md#fade)). The wrapper's flags override
     `.fade.on_black`/`.fade.on_wake` there. `levee.wlopmPackage` picks the
     wlopm.
 

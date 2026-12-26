@@ -1,7 +1,7 @@
 # delctl
 
-`delctl` queries and drives a running delta over its IPC socket. Build it with
-`zig build ctl`.
+`delctl` queries and drives a running delta over its IPC socket. `zig build`
+builds it along with delta.
 
 ```sh
 delctl windows                      # also: outputs, workspaces, layers, focused, version, watch
@@ -30,7 +30,7 @@ delctl stats                        # manage/render timings and counters
 :   The focused window.
 
 `version`
-:   delta's version.
+:   The running delta's version.
 
 `stats [--reset]`
 :   Manage and render timings and counters since the last reset. `--reset`
@@ -39,7 +39,8 @@ delctl stats                        # manage/render timings and counters
 `watch`
 :   Follow state changes until interrupted. Prints one JSON event per line
     (`workspaces_changed`, `windows_changed`, `window_focus_changed`,
-    `outputs_changed`).
+    `outputs_changed`, `show_desktop`). `show_desktop` is true while the
+    scratchpad is shown or the session is locked.
 
 `notice <text>`
 :   Show a short message in a corner of the focused window. ASCII and Latin-1
@@ -48,9 +49,8 @@ delctl stats                        # manage/render timings and counters
 
 `action <name> [args]` {#actions}
 :   Run a keybinding action. Without a name it lists every action and its
-    arguments. Arguments are separate words; everything after a `spawn` or
-    `toggle_app` belongs to the command, flags included. See
-    [Actions](config/bindings.md#actions).
+    arguments. Arguments are separate words, and everything after the name goes
+    to the action, flags included. See [Actions](config/bindings.md#actions).
 
 ## Options
 

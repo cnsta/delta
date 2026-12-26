@@ -2,8 +2,9 @@
 
 Four rules explain most of the code's shape.
 
-**Dependencies point inward.** `main` → `Delta` → entities → utilities. Nothing
-imports `main`.
+**One shared state.** `main` only starts things up. Windows, outputs, seats and
+layouts reach the rest through `Delta.instance`. Nothing imports `main`, and
+nothing in `util/` imports `Delta`.
 
 **Listeners record, they never act.** The protocol allows window management
 state to be modified only inside a manage sequence, so events set fields and

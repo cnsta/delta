@@ -12,7 +12,7 @@
 
 `.mods`
 :   Any of `.mod`, `.shift`, `.ctrl`, `.alt`, `.super`, `.mod3`, `.mod5`.
-    `.mod` stands for the top-level `.modifier`; spelling `.super` or `.alt`
+    `.mod` stands for the top-level `.modifier`. Spelling `.super` or `.alt`
     in a binding still means that exact key.
 
 `.modifier` = `.super`
@@ -48,8 +48,8 @@ nothing.
 also the built-in default.
 
 Dragging a tile with `pointer_move` shows where it will land on the tile under
-the pointer. Near an edge it splits that tile on that side; in the middle the
-two tiles swap. A drag must travel `.input.drag_threshold` pixels before it
+the pointer. Near an edge it splits that tile on that side, and in the middle
+the two tiles swap. A drag must travel `.input.drag_threshold` pixels before it
 moves anything.
 
 ## Actions
@@ -66,9 +66,9 @@ word: `delctl action focus_workspace 3`.
     [Spawn placement](rules.md#spawn-placement)).
 
 `toggle_app` *app_id glob, command…*
-:   A dropdown. The binding slides the app in over the current workspace
-    (floating, sized by its window rule), hides it again, or starts it if it
-    isn't running.
+:   A dropdown. Slides the app in over the current workspace (floating, sized
+    by its window rule), or hides it if it is focused. Starts it if it isn't
+    running.
     `.{ .toggle_app = .{ "dropdown", "foot", "--app-id", "dropdown" } }`
 
 ### Windows
@@ -76,7 +76,7 @@ word: `delctl action focus_workspace 3`.
 `close`, `toggle_fullscreen`, `toggle_float`
 
 `toggle_sticky`
-:   A sticky (floating) window follows its output's workspace.
+:   A sticky window floats and follows its output's workspace.
 
 `toggle_split`
 :   Flip the focused tile's split (side by side ↔ stacked) and pin it, so it
@@ -98,7 +98,7 @@ word: `delctl action focus_workspace 3`.
 :   Swap the focused tile with its neighbor.
 
 `focus_next`
-:   Focus the workspace's least recently raised window; repeat to cycle.
+:   Focus the workspace's least recently raised window. Repeat to cycle.
 
 `focus_last`
 :   The most recently focused other window, switching workspace to reach it.
@@ -113,7 +113,7 @@ word: `delctl action focus_workspace 3`.
 `focus_workspace_previous`
 
 `cycle_workspace` *`next` | `prev` | `next_occupied` | `prev_occupied`*
-:   `next`/`prev` step to any workspace; the `_occupied` forms skip empty
+:   `next`/`prev` step to any workspace. The `_occupied` forms skip empty
     ones.
 
 `send_to_workspace` *n*
@@ -121,7 +121,7 @@ word: `delctl action focus_workspace 3`.
 
 `scratchpad`
 :   The scratchpad is one global workspace drawn over the focused output. This
-    slides that output's windows away and the scratchpad's in; an empty
+    slides that output's windows away and the scratchpad's in. An empty
     scratchpad shows the desktop. `show_desktop` is a deprecated alias.
 
 `send_to_scratchpad`
@@ -143,12 +143,12 @@ want your own.
   (++"Mod"+shift+w++ private window), ++"Mod"+e++ nautilus, ++"Mod"+i++ byt
 - ++"Mod"+q++ close, ++"Mod"+f++ fullscreen, ++"Mod"+shift+f++ float,
   ++"Mod"+n++ `focus_next`, ++"Mod"+v++ `toggle_split`
-- ++"Mod"+h++/++"Mod"+j++/++"Mod"+k++/++"Mod"+l++ and arrows: `focus_direction`;
-  with ++shift++: `move_direction`
+- ++"Mod"+h++/++"Mod"+j++/++"Mod"+k++/++"Mod"+l++ and arrows `focus_direction`,
+  with ++shift++ `move_direction`
 - ++"Mod"+tab++ `scratchpad`, ++"Mod"+shift+s++ `send_to_scratchpad`
 - ++"Mod"+plus++ / ++"Mod"+question++ / keypad ++plus++ grow width,
-  ++"Mod"+minus++ / ++"Mod"+underscore++ / keypad ++minus++ shrink width; with
-  ++shift++: height
+  ++"Mod"+minus++ / ++"Mod"+underscore++ / keypad ++minus++ shrink width, with
+  ++shift++ height
 - ++"Mod"+1++ … ++"Mod"+9++ `focus_workspace`, with ++shift++
   `send_to_workspace`
 - ++"Mod"+escape++ `exit`

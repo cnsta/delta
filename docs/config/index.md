@@ -49,8 +49,11 @@ configuration**, and runs `.on_error` with the message as its last argument:
 Errors carry a position, such as `config:12:5: error: ...`. Unknown fields are
 errors too.
 
+If the file is broken when delta starts, it runs on its defaults and only logs
+the error.
+
 ## Why ZON
 
 ZON is Zig's data format, so delta needs no parser of its own and no extra
-dependency, type and field errors come for free, and it generates cleanly from
+dependency. Type and field errors come for free, and it generates cleanly from
 Nix.

@@ -4,7 +4,7 @@
 alongside delta. It works on any compositor with the
 [protocols it needs](#requirements), and delta works with any other locker.
 
-++esc++ or ++ctrl+u++ clears the password.
+++esc++, ++ctrl+u++ or ++ctrl+c++ clears the password.
 
 ## Installation
 
@@ -20,8 +20,8 @@ programs.river-delta.levee = {
 
 See [NixOS module › Locking](nixos.md#locking) for these options.
 
-Elsewhere, build it with Zig 0.17, `wayland-client`, `libxkbcommon`, `libvpx`
-and PAM:
+Elsewhere, build it with Zig 0.17, `pkg-config`, `wayland-scanner`,
+`wayland-protocols`, `wayland-client`, `libxkbcommon`, `libvpx` and PAM:
 
 ```sh
 zig build -Doptimize=ReleaseSafe
@@ -71,10 +71,11 @@ integers and times are seconds.
 ### Background
 
 `.background.path` = unset
-:   An image (png, bmp, tga, qoi, jpeg, gif) or a VP8/VP9 `.mp4`. Animated gifs
-    and videos loop. The type is read from the file, not its extension. `~/` is
-    your home, and a relative path starts at the config file. Unset shows
-    `.background.color` alone.
+:   An image (png, bmp, tga, qoi, jpeg, gif) or a VP8/VP9 `.mp4`. Videos loop,
+    and gifs repeat as often as the file says. A gif that would take more than
+    256 MiB decoded shows only its first frame. The type is read from the file,
+    not its extension. `~/` is your home, and a relative path starts at the
+    config file's directory. Unset shows `.background.color` alone.
 
 `.background.mode` = `.fill`
 :   `.fill`, `.fit`, `.stretch`, `.center` or `.tile`.
@@ -98,7 +99,7 @@ integers and times are seconds.
 The time and date above the password. Both are `strftime` formats in your time
 zone (see `man strftime`), and `""` hides a line. The clock updates every
 minute, or every second if a format shows seconds. levee's font covers ASCII and
-Latin-1; other characters show as `?`.
+Latin-1, and other characters show as `?`.
 
 `.clock.time` = `"%H:%M"`
 
@@ -112,7 +113,8 @@ The screen fades to black while idle. Any input brings it back and restarts the
 count.
 
 `.fade.end` = `20`
-:   Idle seconds until the screen is fully black. `0` turns the fade off.
+:   Idle seconds until the screen is fully black. `0` turns off the fade, and
+    `.on_black` with it.
 
 `.fade.duration` = `20`
 :   How long the fade lasts, finishing at `.end`, and never longer than it.
@@ -177,5 +179,5 @@ Flags override the config.
 ## Requirements
 
 The compositor must support `ext-session-lock-v1`, `wl_subcompositor`,
-`wp_viewporter` and `wp_single_pixel_buffer_manager_v1`; wlroots compositors
-such as river do. The fade also needs `ext-idle-notify-v1`.
+`wp_viewporter` and `wp_single_pixel_buffer_manager_v1`, as wlroots compositors
+such as river do. The fade and `.on_black` also need `ext-idle-notify-v1`.

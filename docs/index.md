@@ -11,14 +11,14 @@ Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 
 !!! warning "Status"
     Usable, and I daily-drive it, but it should not be considered stable.
-    Expect the config format to change and things to break; this is a spare-time
+    Expect the config format to change and things to break. This is a spare-time
     hobby project.
 
 ## What works
 
 - **Tiling:** dwindle (binary tree). A new window splits the focused or hovered
   tile on the pointer's side. Splits follow the tile's shape unless you flip one
-  with `toggle_split`. Drag a tile to move it; a preview shows where it lands.
+  with `toggle_split`. Drag a tile to move it, with a preview of where it lands.
 - **Windows:** floating, fullscreen, sticky floats, dropdown apps
   (`toggle_app`), keyboard and pointer resize,
   [window rules](config/rules.md).
@@ -33,15 +33,15 @@ Written in Zig. Two dependencies: `zig-wayland` and `zig-xkbcommon`.
 - **Input:** key repeat, xkb keymaps with per-device overrides, pointer
   acceleration (flat, adaptive or a maccel-style curve), touchpad settings,
   cursor theme, multi-seat.
-- **Integration:** layer shell (bars, launchers, lock screens), live config
+- **Integration:** layer shell (bars, launchers), session lockers, live config
   reload, an IPC socket and [`delctl`](delctl.md), a CLI that can run any
   keybinding action.
 
 ## What's missing
 
 One layout only, the same on every workspace. No actions to focus or send to
-another output, and a workspace on an unplugged monitor stays there (super+N
-still reaches it). Multi-seat is untested with more than one real seat, and
+another output. Workspaces on an unplugged monitor stay hidden until you pick
+them (super+N). Multi-seat is untested with more than one real seat, and
 touchpad settings are untested entirely. River draws only textures and
 rectangles, so there is no blur and no rounded corners.
 

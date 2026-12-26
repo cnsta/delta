@@ -26,11 +26,11 @@ Every matching rule applies, with later rules winning per field.
 ## Matching
 
 `.matches`
-:   A list of matchers; any one matching is enough. An empty list matches
+:   A list of matchers. Any one matching is enough. An empty list matches
     every window.
 
 `.excludes`
-:   A list of matchers; none may match.
+:   A list of matchers. None may match.
 
 A matcher takes `.app_id` and `.title` (globs) and `.dialog` (a boolean). All
 the fields given must match.
@@ -51,35 +51,41 @@ float by default. This is a built-in rule that runs before yours, so
 
 `.size = .{ .width, .height }`
 :   Floating size, used when the window first floats. Values ≤ 1 are fractions
-    of the work area; larger values are pixels.
+    of the work area, larger values are pixels.
 
 `.position = .{ .x, .y }`
 :   Floating position. Values ≤ 1 are fractions of the free space (0 =
-    left/top, 0.5 = centered, 1 = right/bottom); larger values are pixels. With
-    no `.position` the window is centered.
+    left/top, 0.5 = centered, 1 = right/bottom), larger values are pixels. With
+    no `.position` the window is centered on its parent, or on the work area if
+    it has none.
 
 `.border = false`
 :   No border and no inset.
 
 `.sticky`
-:   The floating window follows its output's workspace.
+:   The window floats and follows its output's workspace.
 
 `.focused`, `.warp`
 :   Whether the window takes focus, and whether the pointer warps to it, when
-    it maps.
+    it opens. `.warp` only matters with `.input.cursor.warp = .spawn`, where it
+    overrides [which new windows](reference.md#focus-and-pointer) the pointer
+    warps to.
+
+Without a `.workspace`, `.output` or `.scratchpad` rule, a window with a parent
+opens on its parent's workspace.
 
 ## When rules apply
 
 Rules are evaluated again whenever a window changes its app_id, title or
 parent, or becomes (or stops being) a dialog. GTK often sends its fixed size
 only after the window has opened. A window that a rule floats after it opened
-is centered.
+is placed as if it had opened floating.
 
 `.float`, `.fullscreen`, `.workspace`, `.output`, `.scratchpad` and `.sticky`
-follow when their outcome changes, but not once you have changed that property
-yourself. A rule that stops matching undoes nothing. `.focused` and `.warp`
-apply only when the window maps, and a rule that moves the focused window
-elsewhere leaves focus where it was.
+follow when their outcome changes. Except for `.sticky`, they no longer do once
+you have changed that property yourself. A rule that stops matching undoes
+nothing. `.focused` and `.warp` apply only when the window opens, and a rule
+that moves the focused window elsewhere leaves focus where it was.
 
 ## Spawn placement
 
@@ -105,7 +111,7 @@ hands the request to its running process, so the new window can't be told
 apart by its environment. When an app that already has a window open shows
 another while a newer launch of the same app hasn't shown anything yet, delta
 doesn't guess: the window opens where you are. delta compares the launched
-program's name with the window's app_id and process name; a launch through a
+program's name with the window's app_id and process name. A launch through a
 wrapper (`sh -c`, `uwsm app`, `flatpak run`) could be any app, so it counts
 for all of them.
 

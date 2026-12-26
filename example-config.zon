@@ -2,8 +2,8 @@
 //
 // Every field is optional. Unknown fields are errors.
 .{
-    // .bar = gap on output edges holding a bar (any exclusive layer); unset =
-    // .edge. 0 suits a transparent bar.
+    // .bar = gap on output edges holding a bar (any exclusive layer). Unset
+    // means .edge. 0 suits a transparent bar.
     .gaps = .{ .between = 4, .edge = 4, .bar = 4 },
 
     // The shared highlight color: focused borders and the drag-to-tile
@@ -28,7 +28,7 @@
     .notice = .{
         .enabled = true,
         .copy = true, // false = only `delctl notice`
-        // Read the start of copied text, to say "Copied URL" when it is one.
+        // Read copied text, to say "Copied URL" when it is one.
         // false = never look at what was copied.
         .detect_urls = true,
         // Briefly lighten the window's border and the label.
@@ -49,7 +49,7 @@
         .repeat_rate = 40,
         // xkb keymap (.rules, .model, .layout, .variant, .options), applied
         // live on reload. Unset fields use libxkbcommon's defaults, including
-        // XKB_DEFAULT_* from River's environment; set .variant along with
+        // XKB_DEFAULT_* from River's environment. Set .variant along with
         // .layout, or the default variant is dropped. Leave the whole section
         // out and delta never touches the keymap. xkb silently ignores unknown
         // .options. The first .devices entry whose .name glob matches a
@@ -75,7 +75,8 @@
         .workspace_back_and_forth = false,
         // .none, .focus (keyboard focus moves) or .spawn (also new windows
         // opened from the keyboard, never children or click-opened ones).
-        // Switching workspace never moves the pointer.
+        // Switching workspace doesn't move the pointer, except with
+        // focus_last.
         // .theme sets the cursor River draws (over borders, the desktop)
         // and XCURSOR_THEME/XCURSOR_SIZE for programs delta spawns, e.g.
         // .cursor = .{ .warp = .focus, .theme = "Adwaita", .size = 24 },
@@ -100,9 +101,9 @@
         // curve (github.com/Gnarus-G/maccel) in .accel_curve, same parameter
         // names and defaults: .mode = .linear (.accel, .offset, .output_cap),
         // .natural (.decay_rate, .offset, .limit) or .synchronous (.gamma,
-        // .smooth, .motivity, .sync_speed); plus .sens_mult, .input_dpi
-        // (leave at 1000 if hwdb sets MOUSE_DPI) and .max_speed (counts/ms
-        // covered, default 64). No yx_ratio or angle_rotation.
+        // .smooth, .motivity, .sync_speed). Any mode also takes .sens_mult,
+        // .input_dpi (leave at 1000 if hwdb sets MOUSE_DPI) and .max_speed
+        // (counts/ms covered, default 64). No yx_ratio or angle_rotation.
         // .pointer = .{
         //     .accel_profile = .custom,
         //     .accel_curve = .{ .mode = .linear, .accel = 0.3, .offset = 2, .output_cap = 2 },
@@ -130,12 +131,12 @@
     // switched away while it was starting. This covers its windows (splash
     // included) and anything it, a wrapper script or a launcher like fuzzel
     // starts, for .origin_timeout_ms after the launch, or after the last of
-    // its windows closes (an updater handing over to the app; an app window
+    // its windows closes (an updater handing over to the app). An app window
     // shown before the updater closes moves over when it does, unless you
-    // clicked it or typed in it). Window rules
-    // (.workspace, .output) still win. A window opening on a hidden workspace
-    // doesn't take focus. Launching an app that's already running (a browser)
-    // from another workspace opens its new window where you are.
+    // clicked it or typed in it. Window rules (.workspace, .output) still win.
+    // A window opening on a hidden workspace doesn't take focus. Launching an
+    // app that's already running (a browser) from another workspace opens its
+    // new window where you are.
     .spawn = .{
         .origin_workspace = true,
         .origin_timeout_ms = 30000,
@@ -169,11 +170,11 @@
         .{ .mods = .{ .mod, .shift }, .keys = .{"s"}, .action = .send_to_scratchpad },
 
         // A dropdown: the first argument is an app_id glob, the rest the
-        // command that starts it. Pressing it slides the app in over the
-        // current workspace (floating, sized by its rule below), again hides
-        // it; not running = spawn.
+        // command that starts it if it isn't running. Slides the app in over
+        // the current workspace (floating, sized by its rule below), or hides
+        // it if it is focused.
         .{ .mods = .{.mod}, .keys = .{"d"}, .action = .{ .toggle_app = .{ "dropdown", "foot", "--app-id", "dropdown" } } },
-        // Sticky: the (floating) window follows its output's workspace.
+        // A sticky window floats and follows its output's workspace.
         .{ .mods = .{ .mod, .shift }, .keys = .{"p"}, .action = .toggle_sticky },
 
         // Directional focus prefers the window you last focused that way, so
@@ -187,7 +188,7 @@
         .{ .mods = .{ .mod, .shift }, .keys = .{ "j", "Down" }, .action = .{ .move_direction = .down } },
         .{ .mods = .{ .mod, .shift }, .keys = .{ "k", "Up" }, .action = .{ .move_direction = .up } },
         .{ .mods = .{ .mod, .shift }, .keys = .{ "l", "Right" }, .action = .{ .move_direction = .right } },
-        // Focus the workspace's least recently raised window; repeat to cycle.
+        // Focus the workspace's least recently raised window. Repeat to cycle.
         .{ .mods = .{.mod}, .keys = .{"n"}, .action = .focus_next },
         // Flip the focused tile's split (side by side <-> stacked) and pin it.
         .{ .mods = .{.mod}, .keys = .{"v"}, .action = .toggle_split },
@@ -236,17 +237,18 @@
         .{ .mods = .{.mod}, .button = .right, .action = .pointer_resize },
     },
 
-    // Every matching rule applies, later ones winning per field. .matches:
-    // any entry matching is enough (.app_id/.title globs, .dialog);
-    // .excludes: none may match.
+    // Every matching rule applies, later ones winning per field. One entry of
+    // .matches (.app_id/.title globs, .dialog) is enough, and none of
+    // .excludes may match.
     .window_rules = .{
         .{ .matches = .{.{ .app_id = "vesktop" }}, .workspace = 4 },
         // The opening workspace of whatever output matches this name glob.
         .{ .matches = .{.{ .app_id = "obs" }}, .output = "HDMI-*" },
         // Floating geometry, used when the window first floats. Values <= 1
-        // are fractions (of the work area for .size; of the free space for
-        // .position, 0 = left/top, 0.5 = centered, 1 = right/bottom), larger
-        // ones pixels. No .position = centered.
+        // are fractions, larger ones pixels. .size is relative to the work
+        // area, .position to the free space (0 = left/top, 0.5 = centered,
+        // 1 = right/bottom). No .position = centered on the parent, if any,
+        // else on the work area.
         .{
             .matches = .{.{ .app_id = "dropdown" }},
             .float = true,
@@ -255,8 +257,9 @@
         },
         .{ .matches = .{.{ .title = "Picture-in-Picture" }}, .float = true, .sticky = true, .size = .{ .width = 480, .height = 270 }, .position = .{ .x = 1, .y = 1 } },
         // Also: .border = false (no border, no inset), .scratchpad = true
-        // (open in the scratchpad), .fullscreen, .focused, .warp.
-        // Dialogs (parent or fixed size) float by default; tile one app's:
+        // (open in the scratchpad), .fullscreen, .focused, .warp (only with
+        // .cursor.warp = .spawn).
+        // Dialogs (parent or fixed size) float by default. Tile one app's:
         .{ .matches = .{.{ .app_id = "steam", .dialog = true }}, .float = false },
     },
 }

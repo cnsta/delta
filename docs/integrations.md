@@ -1,9 +1,12 @@
 # Integrations
 
-## Bars, launchers and lock screens
+## Bars and launchers
 
-delta supports river's layer shell, so these work as on any wlroots compositor.
+Layer-shell programs work as on any wlroots compositor.
 [`.gaps.bar`](config/reference.md#look) sets the gap next to a bar.
+
+Session lockers use a separate protocol, `ext-session-lock-v1`. Any locker that
+speaks it works.
 
 ## ashell
 
@@ -23,5 +26,5 @@ picked when that socket exists.
 ## levee
 
 [levee](levee.md) is a small session locker built alongside delta. The NixOS
-module packages it with its PAM service and can lock through swayidle; see
-[NixOS module › Locking](nixos.md#locking).
+module [packages it](nixos.md#locking) with its PAM service and can lock through
+swayidle.
