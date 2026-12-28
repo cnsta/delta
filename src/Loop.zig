@@ -82,10 +82,23 @@ pub fn deinit(loop: *Loop) void {
 pub fn run(loop: *Loop) !void {
     while (wm.running) {
         while (!loop.display.prepareRead()) {
-            if (loop.display.dispatchPending() != .SUCCESS) return error.DispatchFailed;
+            if (loop.display.dispatchPending() != .SUCCESS) return lost();
         }
+        // What was just dispatched may have asked for one, and poll() can sleep.
+        requestManage();
 
-        if (loop.display.flush() != .SUCCESS) return loop.lost(.read_prepared);
+        loop.fds[wayland_fd].events = posix.POLL.IN;
+        switch (loop.display.flush()) {
+            .SUCCESS => {},
+            // River isn't reading. The rest stays queued until it does.
+            .AGAIN => loop.fds[wayland_fd].events |= posix.POLL.OUT,
+            else => {
+                // libwayland logs why, if River said so before it hung up.
+                _ = loop.display.readEvents();
+                _ = loop.display.dispatchPending();
+                return lost();
+            },
+        }
         loop.fds[watch_fd].fd = if (loop.watcher) |w| w.fd else -1; // -1 once it gave up
         loop.fds[clipboard_fd].fd = wm.clipboard_read.fd;
         if (wm.server) |*server| server.fill(loop.fds[ipc_fds..], wm.millis());
@@ -123,16 +136,14 @@ pub fn run(loop: *Loop) !void {
             loop.last_report = report_now;
         }
 
-        const revents = loop.fds[wayland_fd].revents;
-
-        if (revents & (posix.POLL.HUP | posix.POLL.ERR) != 0) return loop.lost(.read_prepared);
-        if (revents & posix.POLL.IN != 0) {
-            if (loop.display.readEvents() != .SUCCESS) return loop.lost(.read_released);
+        // Also after a hang-up, whose reason comes first.
+        if (loop.fds[wayland_fd].revents & ~@as(i16, posix.POLL.OUT) != 0) {
+            if (loop.display.readEvents() != .SUCCESS) return lost();
         } else {
             loop.display.cancelRead();
         }
 
-        if (loop.display.dispatchPending() != .SUCCESS) return error.DispatchFailed;
+        if (loop.display.dispatchPending() != .SUCCESS) return lost();
         if (loop.fds[signal_fd].revents & posix.POLL.IN != 0) loop.readSignals();
         if (loop.fds[watch_fd].revents & posix.POLL.IN != 0) {
             if (loop.watcher) |*w| {
@@ -144,12 +155,15 @@ pub fn run(loop: *Loop) !void {
 
         if (wm.server) |*server| server.dispatch(loop.fds[ipc_fds..], handler.handle, wm.millis());
         wm.tick();
-        if (wm.dirty) {
-            wm.dirty = false;
-            wm.obj.manageDirty();
-            wm.stats.manage_dirty += 1;
-        }
+        requestManage();
     }
+}
+
+fn requestManage() void {
+    if (!wm.dirty) return;
+    wm.dirty = false;
+    wm.obj.manageDirty();
+    wm.stats.manage_dirty += 1;
 }
 
 fn wait(fds: []posix.pollfd, timeout_ns: ?u64) posix.PPollError!usize {
@@ -170,10 +184,7 @@ fn wait(fds: []posix.pollfd, timeout_ns: ?u64) posix.PPollError!usize {
     }
 }
 
-const ReadLock = enum { read_prepared, read_released };
-
-fn lost(loop: *Loop, held: ReadLock) error{ConnectionLost}!void {
-    if (held == .read_prepared) loop.display.cancelRead();
+fn lost() error{ConnectionLost}!void {
     if (wm.stopping()) {
         wm.running = false;
         return;
