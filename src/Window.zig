@@ -98,6 +98,7 @@ spawn_token: ?u32 = null,
 handoff: ?u32 = null,
 mapped_at: ?i64 = null,
 interacted: bool = false,
+managed: u64 = 0,
 
 decoration_hint: ?river.WindowV1.DecorationHint = null,
 presentation_hint: ?river.OutputV1.PresentationMode = null,
@@ -130,6 +131,7 @@ pub const Manual = struct {
     float: bool = false,
     workspace: bool = false,
     fullscreen: bool = false,
+    sticky: bool = false,
 };
 
 pub const FullscreenRequest = union(enum) {
@@ -186,7 +188,7 @@ pub fn maybeDestroy(window: *Window) void {
 
     // A hand-off only when the process is going away: an app that keeps
     // other windows open isn't handing over to anything.
-    const handoff: ?struct { token: u32, target: spawnorigin.Target, from: ?Workspace.Id } =
+    const handoff: ?HandOff =
         if (window.spawn_token) |token| blk: {
             const rearm = if (window.pid) |pid| window.establishedSince(pid) == null else true;
             const target = wm.spawn_origins.release(token, wm.millis(), wm.config.spawn.origin_timeout_ms, rearm) orelse
@@ -208,9 +210,7 @@ pub fn maybeDestroy(window: *Window) void {
         window.workspace = null;
     }
 
-    // After the closing window is out of its workspace and every seat, so a
-    // focus fallback can't pick it.
-    if (handoff) |h| window.handOff(h.token, h.target, h.from);
+    if (handoff) |h| wm.hand_offs.append(wm.gpa, h) catch std.process.fatal("Out of memory.", .{});
 
     string.free(wm.gpa, &window.app_id);
     string.free(wm.gpa, &window.title);
@@ -256,20 +256,28 @@ fn spawnOrigin(window: *Window) ?*Workspace {
     return ws;
 }
 
-/// `closing` was `token`'s last window, on workspace `from`.
-fn handOff(closing: *Window, token: u32, target: spawnorigin.Target, from: ?Workspace.Id) void {
-    const id = switch (target) {
+/// `token`'s last window closed, on workspace `from`.
+pub const HandOff = struct {
+    token: u32,
+    target: spawnorigin.Target,
+    from: ?Workspace.Id,
+};
+
+/// Once every closed window is gone: this moves focus, which must not find one
+/// of those, and raises, which reorders the list that they are reaped from.
+pub fn handOff(h: HandOff) void {
+    const id = switch (h.target) {
         .workspace => |id| id,
         // A scratchpad launch keeps its candidates where they mapped.
         .scratchpad => return,
     };
-    const move = wm.config.spawn.origin_workspace and from == id;
+    const move = wm.config.spawn.origin_workspace and h.from == id;
     const now = wm.millis();
 
     var it = list.safeIterator(Window, .link, &wm.windows);
     while (it.next()) |other| {
         const pending = other.handoff orelse continue;
-        if (other == closing or pending != token) continue;
+        if (pending != h.token) continue;
         other.handoff = null;
 
         if (!move or other.manual.workspace or other.interacted) continue;
@@ -283,8 +291,9 @@ fn handOff(closing: *Window, token: u32, target: spawnorigin.Target, from: ?Work
 
         log.debug("spawn origin: {s} handed off to workspace {d}", .{ other.identifier(), id });
         other.moveByRule(Workspace.getOrCreate(id));
-        other.spawn_token = token;
-        wm.spawn_origins.claim(token);
+        other.spawn_token = h.token;
+        wm.spawn_origins.claim(h.token);
+        it = list.safeIterator(Window, .link, &wm.windows); // it raised one
     }
 }
 
@@ -1253,6 +1262,7 @@ fn reapplyRules(window: *Window) void {
     // Like toggle_float, no float changes while fullscreen.
     if (window.manual.float or window.fullscreen != null) diff.float = null;
     if (window.manual.fullscreen) diff.fullscreen = null;
+    if (window.manual.sticky) diff.sticky = null;
     // Drop no-ops, so the log below shows only real changes.
     if (diff.workspace) |id| {
         if (window.workspace) |ws| {
@@ -1323,11 +1333,37 @@ fn moveByRule(window: *Window, target: *Workspace) void {
     }
 }
 
+/// The fullscreen window it opened behind. None for that window's own dialogs:
+/// the app waits for those.
+fn openedBehind(window: *const Window) ?*Window {
+    if (window.fullscreen != null) return null;
+    const ws = window.workspace orelse return null;
+    const full = ws.fullscreenWindow() orelse return null;
+
+    if (window.isDialog() and window.pid != null and window.pid == full.pid) return null;
+    var parent = window.parent;
+    // X11 clients can make a loop of parents.
+    for (0..16) |_| {
+        const p = parent orelse break;
+        if (p == full) return null;
+        parent = p.parent;
+    }
+    return full;
+}
+
 fn syncNewFocus(window: *Window, applied: Config.Resolved) void {
     const ws = window.workspace orelse return;
+    const behind = if (applied.focused orelse false) null else window.openedBehind();
+    if (behind) |full| {
+        // Below it in raise order too, so coming back to the workspace
+        // focuses the fullscreen window.
+        window.workspace_link.remove();
+        full.workspace_link.prev.?.insert(&window.workspace_link);
+    }
+
     const seat = wm.seatFor(ws) orelse return;
 
-    if (!(applied.focused orelse wm.config.input.focus_new_windows)) {
+    if (behind != null or !(applied.focused orelse wm.config.input.focus_new_windows)) {
         const previous = seat.focused orelse return;
         seat.dropFocus();
         _ = seat.focusNoRaise(previous);
@@ -1347,8 +1383,8 @@ fn listener(_: *river.WindowV1, event: river.WindowV1.Event, window: *Window) vo
         .dimensions_hint => |args| {
             const was = window.isDialog();
             window.limits = .{
-                .min = .{ .width = args.min_width, .height = args.min_height },
-                .max = .{ .width = args.max_width, .height = args.max_height },
+                .min = .{ .width = geom.clampExtent(args.min_width), .height = geom.clampExtent(args.min_height) },
+                .max = .{ .width = geom.clampExtent(args.max_width), .height = geom.clampExtent(args.max_height) },
             };
             // GTK can send its fixed size after the first manage: re-resolve.
             if (window.isDialog() != was) {
@@ -1360,8 +1396,8 @@ fn listener(_: *river.WindowV1, event: river.WindowV1.Event, window: *Window) vo
         .dimensions => |args| {
             const waiting = !window.sized() or (window.float and window.float_box.width == 0);
 
-            window.width = args.width;
-            window.height = args.height;
+            window.width = geom.clampExtent(args.width);
+            window.height = geom.clampExtent(args.height);
             window.awaiting_size = false;
 
             if (waiting or window.overfilled() or window.wantsMore()) wm.dirty = true;
