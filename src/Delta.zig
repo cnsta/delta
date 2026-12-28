@@ -67,6 +67,7 @@ scratchpad_open: bool = false,
 
 child_env: std.process.Environ.Map,
 spawn_origins: spawnorigin.Registry = .{},
+hand_offs: std.ArrayList(Window.HandOff) = .empty,
 config: Config,
 config_arena: std.heap.ArenaAllocator,
 config_path: ?[]const u8 = null,
@@ -175,13 +176,24 @@ pub fn init(
 
 fn exportCursorEnv(delta: *Delta) void {
     const cursor = delta.config.input.cursor;
-    const theme = cursor.theme orelse return;
+    const theme = cursor.theme orelse {
+        // Back to what delta itself was started with.
+        delta.resetChildEnv("XCURSOR_THEME");
+        delta.resetChildEnv("XCURSOR_SIZE");
+        return;
+    };
 
     var buf: [10]u8 = undefined;
     const size = std.fmt.bufPrint(&buf, "{d}", .{cursor.size}) catch unreachable;
 
     delta.child_env.put("XCURSOR_THEME", theme) catch std.process.fatal("Out of memory.", .{});
     delta.child_env.put("XCURSOR_SIZE", size) catch std.process.fatal("Out of memory.", .{});
+}
+
+fn resetChildEnv(delta: *Delta, key: [:0]const u8) void {
+    if (std.c.getenv(key)) |value| {
+        delta.child_env.put(key, std.mem.span(value)) catch std.process.fatal("Out of memory.", .{});
+    } else _ = delta.child_env.swapRemove(key);
 }
 
 pub fn listener(
@@ -213,6 +225,8 @@ fn manageStart(delta: *Delta) void {
     {
         var it = list.safeIterator(Window, .link, &delta.windows);
         while (it.next()) |window| window.maybeDestroy();
+        for (delta.hand_offs.items) |h| Window.handOff(h);
+        delta.hand_offs.clearRetainingCapacity();
     }
     {
         var it = list.safeIterator(Output, .link, &delta.outputs);
@@ -229,7 +243,8 @@ fn manageStart(delta: *Delta) void {
     }
     lap.mark(.seats);
     {
-        var it = list.safeIterator(Window, .link, &delta.windows);
+        // A rule or a new window can move focus, and that raises.
+        var it = list.roundIterator(Window, .link, "managed", &delta.windows, delta.manage_count);
         while (it.next()) |window| window.manage();
     }
     lap.mark(.windows);
@@ -472,6 +487,7 @@ pub fn deinit(delta: *Delta) void {
         window.closed = true;
         window.maybeDestroy();
     }
+    delta.hand_offs.deinit(delta.gpa);
     while (delta.outputs.first()) |output| {
         output.removed = true;
         output.maybeDestroy();
