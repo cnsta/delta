@@ -194,6 +194,14 @@ pub fn animating(ws: *const Workspace) bool {
     return !ws.offset.done(wm.instant(), wm.config.animation.duration);
 }
 
+pub fn fullscreenWindow(ws: *Workspace) ?*Window {
+    var it = ws.windows.iterator(.reverse);
+    while (it.next()) |window| {
+        if (window.fullscreen != null and !window.unfocusable()) return window;
+    }
+    return null;
+}
+
 pub fn windowAt(ws: *Workspace, point: geom.Point) ?*Window {
     const o = ws.origin() orelse return null;
     const local: geom.Point = .{ .x = point.x - o.x, .y = point.y - o.y };
