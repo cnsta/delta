@@ -112,7 +112,7 @@ pub fn fill(server: *const Server, fds: []posix.pollfd, now: i64) void {
     const room = server.hasFree() or server.evictable(now) != null;
     fds[0] = .{ .fd = server.fd, .events = if (room) posix.POLL.IN else 0, .revents = 0 };
 
-    for (server.clients, fds[1..]) |client, *entry| {
+    for (&server.clients, fds[1..]) |*client, *entry| {
         var events: i16 = 0;
         if (!client.streaming) events |= posix.POLL.IN;
         if (client.out_len > 0) events |= posix.POLL.OUT;
@@ -124,31 +124,30 @@ pub fn fill(server: *const Server, fds: []posix.pollfd, now: i64) void {
 pub fn dispatch(server: *Server, fds: []const posix.pollfd, handler: Handler, now: i64) void {
     std.debug.assert(fds.len == 1 + max_clients);
 
-    if (fds[0].revents & posix.POLL.IN != 0) server.accept(now);
-
     for (&server.clients, fds[1..]) |*client, entry| {
         if (client.fd < 0) continue;
-
-        if (entry.revents & (posix.POLL.HUP | posix.POLL.ERR) != 0) {
-            server.drop(client);
-            continue;
-        }
 
         if (entry.revents & posix.POLL.OUT != 0) server.flush(client);
         if (client.fd < 0) continue;
 
+        // A client may send its request and hang up without waiting.
         if (entry.revents & posix.POLL.IN != 0) {
             client.last_active = now;
             server.read(client, handler);
+        } else if (entry.revents & (posix.POLL.HUP | posix.POLL.ERR) != 0) {
+            server.drop(client);
         }
     }
+
+    // Last: `fds` says nothing about a client in a slot that just came free.
+    if (fds[0].revents & posix.POLL.IN != 0) server.accept(now);
 }
 
 pub fn deadline(server: *const Server, now: i64) ?i64 {
     if (server.hasFree() or server.evictable(now) != null) return null;
 
     var oldest: ?i64 = null;
-    for (server.clients) |client| {
+    for (&server.clients) |*client| {
         if (client.fd < 0 or client.streaming) continue;
         if (oldest == null or client.last_active < oldest.?) oldest = client.last_active;
     }
@@ -157,7 +156,7 @@ pub fn deadline(server: *const Server, now: i64) ?i64 {
 
 fn evictable(server: *const Server, now: i64) ?usize {
     var pick: ?usize = null;
-    for (server.clients, 0..) |client, i| {
+    for (&server.clients, 0..) |*client, i| {
         if (client.fd < 0 or client.streaming) continue;
         if (now - client.last_active < idle_ms) continue;
         if (pick == null or client.last_active < server.clients[pick.?].last_active) pick = i;
@@ -193,7 +192,7 @@ fn accept(server: *Server, now: i64) void {
 }
 
 fn hasFree(server: *const Server) bool {
-    for (server.clients) |client| {
+    for (&server.clients) |*client| {
         if (client.fd < 0) return true;
     }
     return false;
@@ -244,23 +243,23 @@ fn read(server: *Server, client: *Client, handler: Handler) void {
         server.drop(client);
         return;
     }
-    client.in_len += n;
+    const len = client.in_len + n;
+    client.in_len = len;
 
     var start: usize = 0;
-    while (std.mem.indexOfScalarPos(u8, client.in[0..client.in_len], start, '\n')) |end| {
+    while (std.mem.indexOfScalarPos(u8, client.in[0..len], start, '\n')) |end| {
         const line = client.in[start..end];
         start = end + 1;
 
-        if (handler(line, &client.streaming, server.streamCount() < max_streams)) |reply| {
-            server.write(client, reply);
-            server.write(client, "\n");
-        }
-
-        if (client.fd < 0) return;
+        // Still handled when nobody is left to read the reply.
+        const reply = handler(line, &client.streaming, server.streamCount() < max_streams) orelse continue;
+        if (client.fd >= 0) server.write(client, reply);
+        if (client.fd >= 0) server.write(client, "\n");
     }
+    if (client.fd < 0) return;
 
-    const rest = client.in_len - start;
-    std.mem.copyForwards(u8, client.in[0..rest], client.in[start..client.in_len]);
+    const rest = len - start;
+    std.mem.copyForwards(u8, client.in[0..rest], client.in[start..len]);
     client.in_len = rest;
 }
 
@@ -324,14 +323,14 @@ pub fn publish(server: *Server, line: []const u8) void {
 
 fn streamCount(server: *const Server) usize {
     var n: usize = 0;
-    for (server.clients) |client| {
+    for (&server.clients) |*client| {
         if (client.fd >= 0 and client.streaming) n += 1;
     }
     return n;
 }
 
 pub fn hasStreamingClients(server: *const Server) bool {
-    for (server.clients) |client| {
+    for (&server.clients) |*client| {
         if (client.fd >= 0 and client.streaming) return true;
     }
     return false;
