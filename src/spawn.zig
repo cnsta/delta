@@ -32,6 +32,8 @@ pub fn spawnWith(argv: []const []const u8, options: Options) void {
     const token = if (origin != null) wm.spawn_origins.nextToken() else null;
     const env_block = envBlock(a, token) catch return oom(argv[0]);
     const candidates = resolve(a, argv[0]) catch return oom(argv[0]);
+    // For the child, which can't allocate or lock anything.
+    const failed = std.fmt.allocPrint(a, "error(action): cannot run {s}: ", .{argv[0]}) catch return oom(argv[0]);
     if (candidates.len == 0) {
         log.err("cannot spawn {s}: PATH is empty", .{argv[0]});
         return;
@@ -76,11 +78,22 @@ pub fn spawnWith(argv: []const []const u8, options: Options) void {
     const linux = std.os.linux;
     _ = linux.close_range(3, std.math.maxInt(linux.fd_t), .{ .UNSHARE = false, .CLOEXEC = false });
 
+    // NOENT only means it isn't in that directory.
+    var reason: posix.E = .NOENT;
     for (candidates) |path| {
-        _ = posix.system.execve(path, child_argv.ptr, env_block.ptr);
+        const err = posix.errno(posix.system.execve(path, child_argv.ptr, env_block.ptr));
+        if (err != .NOENT and err != .NOTDIR) reason = err;
     }
 
-    posix.system.exit(127);
+    const why = switch (reason) {
+        .NOENT => "not found\n",
+        .ACCES => "permission denied\n",
+        else => "exec failed\n",
+    };
+    _ = linux.write(2, failed.ptr, failed.len);
+    _ = linux.write(2, why.ptr, why.len);
+    // Not exit(): that would run delta's own exit handlers.
+    std.c._exit(127);
 }
 
 fn originTarget() ?spawnorigin.Target {
