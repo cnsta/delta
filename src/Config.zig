@@ -487,42 +487,7 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
         return true;
     }
 
-    if (config.animation.duration < 0) {
-        report.* = try gpa.dupe(u8, "animation.duration cannot be negative");
-        return true;
-    }
-
-    if (config.animation.fade_duration < 0) {
-        report.* = try gpa.dupe(u8, "animation.fade_duration cannot be negative");
-        return true;
-    }
-
-    if (config.notice.duration < 1 or config.notice.duration > 60_000) {
-        report.* = try std.fmt.allocPrint(
-            gpa,
-            "notice.duration must be between 1 and 60000 ms, found {d}",
-            .{config.notice.duration},
-        );
-        return true;
-    }
-
-    if (config.notice.flash_duration < 1 or config.notice.flash_duration > 2000) {
-        report.* = try std.fmt.allocPrint(
-            gpa,
-            "notice.flash_duration must be between 1 and 2000 ms, found {d}",
-            .{config.notice.flash_duration},
-        );
-        return true;
-    }
-
-    if (config.notice.scale < 1 or config.notice.scale > 4) {
-        report.* = try std.fmt.allocPrint(
-            gpa,
-            "notice.scale must be between 1 and 4, found {d}",
-            .{config.notice.scale},
-        );
-        return true;
-    }
+    if (try validateRanges(gpa, config, report)) return true;
 
     if (config.input.touchpad.accel_speed) |speed| {
         if (!(speed >= -1 and speed <= 1)) {
@@ -571,13 +536,6 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
     }
 
     if (try validateKeyboard(gpa, config.input.keyboard, report)) return true;
-
-    if (config.gaps.between < 0 or config.gaps.edge < 0 or (config.gaps.bar orelse 0) < 0 or
-        config.border.width < 0)
-    {
-        report.* = try std.fmt.allocPrint(gpa, "gaps and border width must not be negative", .{});
-        return true;
-    }
 
     if (config.layout.split_bias <= 0 or !std.math.isFinite(config.layout.split_bias)) {
         report.* = try std.fmt.allocPrint(
@@ -644,6 +602,31 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
                 return true;
             }
         }
+    }
+    return false;
+}
+
+/// Everything beyond these is a typo, and large enough ones overflow the layout.
+fn validateRanges(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMemory}!bool {
+    const Range = struct { []const u8, i64, i64, i64 };
+    for ([_]Range{
+        .{ "gaps.between", config.gaps.between, 0, 1000 },
+        .{ "gaps.edge", config.gaps.edge, 0, 1000 },
+        .{ "gaps.bar", config.gaps.bar orelse 0, 0, 1000 },
+        .{ "border.width", config.border.width, 0, 100 },
+        .{ "layout.resize_step", config.layout.resize_step, 1, 10_000 },
+        .{ "animation.duration", config.animation.duration, 0, 60_000 },
+        .{ "animation.fade_duration", config.animation.fade_duration, 0, 60_000 },
+        .{ "notice.duration", config.notice.duration, 1, 60_000 },
+        .{ "notice.flash_duration", config.notice.flash_duration, 1, 2000 },
+        .{ "notice.scale", config.notice.scale, 1, 4 },
+        .{ "input.drag_threshold", config.input.drag_threshold, 0, 1000 },
+        .{ "input.cursor.size", config.input.cursor.size, 1, 512 },
+    }) |range| {
+        const name, const value, const low, const high = range;
+        if (value >= low and value <= high) continue;
+        report.* = try std.fmt.allocPrint(gpa, "{s} must be between {d} and {d}, found {d}", .{ name, low, high, value });
+        return true;
     }
     return false;
 }
@@ -1323,6 +1306,26 @@ test "notices are on by default and follow the focused border" {
     defer custom.deinit();
     try std.testing.expectEqual(@as(u24, 0), custom.config.noticeColor());
     try std.testing.expectEqual(@as(u24, 0x123456), custom.config.noticeTextColor());
+}
+
+test "numbers that would overflow the layout are rejected" {
+    const gpa = std.testing.allocator;
+    for ([_][2][:0]const u8{
+        .{ ".{ .border = .{ .width = 2147483647 } }", "border.width" },
+        .{ ".{ .border = .{ .width = -1 } }", "border.width" },
+        .{ ".{ .gaps = .{ .between = 1002 } }", "gaps.between" },
+        .{ ".{ .gaps = .{ .bar = -8 } }", "gaps.bar" },
+        .{ ".{ .layout = .{ .resize_step = 0 } }", "layout.resize_step" },
+        .{ ".{ .animation = .{ .duration = 9223372036854775807 } }", "animation.duration" },
+        .{ ".{ .animation = .{ .fade_duration = -1 } }", "animation.fade_duration" },
+        .{ ".{ .input = .{ .drag_threshold = 50000 } }", "input.drag_threshold" },
+        .{ ".{ .input = .{ .cursor = .{ .size = 0 } } }", "input.cursor.size" },
+    }) |case| {
+        var report: ?[]const u8 = null;
+        try std.testing.expect(try parse(gpa, case[0], &report) == null);
+        defer gpa.free(report.?);
+        try std.testing.expectStringStartsWith(report.?, case[1]);
+    }
 }
 
 test "an unusable notice is rejected" {
