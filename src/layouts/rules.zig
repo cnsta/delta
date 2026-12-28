@@ -194,16 +194,11 @@ fn keepReachable(content: *geom.Rect, area: geom.Rect) void {
     const show_x = std.math.clamp(@divTrunc(content.width, 4), 10, 75) + border;
     const show_y = std.math.clamp(@divTrunc(content.height, 4), 10, 75) + border;
 
-    content.x = std.math.clamp(
-        content.x,
-        area.x + show_x - content.width,
-        area.x + area.width - show_x,
-    );
-    content.y = std.math.clamp(
-        content.y,
-        area.y + show_y - content.height,
-        area.y + area.height - show_y,
-    );
+    // An area too small for both keeps the right and bottom edges in reach.
+    const low_x = area.x + show_x - content.width;
+    const low_y = area.y + show_y - content.height;
+    content.x = std.math.clamp(content.x, low_x, @max(low_x, area.x + area.width - show_x));
+    content.y = std.math.clamp(content.y, low_y, @max(low_y, area.y + area.height - show_y));
 }
 
 fn clamp(content: *geom.Rect, limits: Limits, area: geom.Rect) void {
