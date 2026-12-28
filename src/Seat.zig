@@ -240,6 +240,13 @@ fn revalidateFocus(seat: *Seat) void {
     if (seat.focusState() == .stale) seat.dropFocus();
 }
 
+/// The manage that a new hover starts still has the pointer's position from
+/// before the motion (River a48f8e8), so it can be on another output by now.
+/// River has the right one for the next manage.
+fn awaitPosition() void {
+    if (wm.outputs.first() != wm.outputs.last()) wm.dirty = true;
+}
+
 fn updateOutput(seat: *Seat) void {
     if (seat.pointer_known) {
         if (Output.at(seat.pointer)) |o| {
@@ -320,8 +327,10 @@ pub fn manage(seat: *Seat) void {
         .none => {},
         .move => |*m| {
             if (!m.dragging) {
-                const t = wm.config.input.drag_threshold;
-                if (seat.op_dx * seat.op_dx + seat.op_dy * seat.op_dy >= t * t) m.dragging = true;
+                const t: i64 = wm.config.input.drag_threshold;
+                const dx: i64 = seat.op_dx;
+                const dy: i64 = seat.op_dy;
+                if (dx * dx + dy * dy >= t * t) m.dragging = true;
             }
 
             if (!m.dragging) {} else if (m.window.float) {
@@ -579,8 +588,9 @@ pub fn warpTo(seat: *Seat, window: ?*Window) void {
 pub fn focusNext(seat: *Seat) void {
     const ws = seat.workspace() orelse return;
     var it = ws.windows.iterator(.forward);
+    // Not the focused window: it isn't the last one if others opened unfocused.
     const target = while (it.next()) |w| {
-        if (!w.unfocusable()) break w;
+        if (w != seat.focused and !w.unfocusable()) break w;
     } else return;
     if (seat.focus(target)) seat.warpTo(seat.focused);
 }
@@ -813,6 +823,7 @@ pub fn toggleSticky(seat: *Seat) void {
     const window = seat.focused orelse return;
     if (window.fullscreen != null) return;
     window.setSticky(!window.sticky);
+    window.manual.sticky = true;
     window.manual.float = true;
     wm.dirty = true;
 }
@@ -882,7 +893,8 @@ fn pointerWindow(seat: *Seat) ?*Window {
 }
 
 pub fn pointerMove(seat: *Seat, window: *Window) void {
-    if (seat.op != .none) return;
+    // Like the keyboard actions: it would move the tile or float underneath.
+    if (seat.op != .none or window.fullscreen != null) return;
 
     if (!seat.focus(window)) raise(window);
     seat.obj.opStartPointer();
@@ -893,7 +905,7 @@ pub fn pointerMove(seat: *Seat, window: *Window) void {
 }
 
 pub fn pointerResize(seat: *Seat, window: *Window, edges: ?rules.Edges) void {
-    if (seat.op != .none) return;
+    if (seat.op != .none or window.fullscreen != null) return;
 
     const chosen = edges orelse seat.grabbedCorner(window);
 
@@ -1110,8 +1122,12 @@ fn listener(_: *river.SeatV1, event: river.SeatV1.Event, seat: *Seat) void {
             seat.hovered = if (args.window) |w| Window.fromObj(w) else null;
 
             if (wm.config.input.focus_follows_pointer) seat.interacted = seat.hovered;
+            awaitPosition();
         },
-        .pointer_leave => seat.hovered = null,
+        .pointer_leave => {
+            seat.hovered = null;
+            awaitPosition();
+        },
         .window_interaction => |args| {
             seat.markActive();
             seat.last_input = .pointer;
