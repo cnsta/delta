@@ -1,5 +1,13 @@
 const std = @import("std");
 
+/// Larger than any screen, and small enough to add up without overflow.
+pub const max_extent = 1 << 15;
+
+/// A size that a client chose.
+pub fn clampExtent(value: i32) i32 {
+    return std.math.clamp(value, 0, max_extent);
+}
+
 pub const Point = struct {
     x: i32,
     y: i32,
