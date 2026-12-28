@@ -82,8 +82,8 @@ only after the window has opened. A window that a rule floats after it opened
 is placed as if it had opened floating.
 
 `.float`, `.fullscreen`, `.workspace`, `.output`, `.scratchpad` and `.sticky`
-follow when their outcome changes. Except for `.sticky`, they no longer do once
-you have changed that property yourself. A rule that stops matching undoes
+follow when their outcome changes, until you have changed that property
+yourself. A rule that stops matching undoes
 nothing. `.focused` and `.warp` apply only when the window opens, and a rule
 that moves the focused window elsewhere leaves focus where it was.
 

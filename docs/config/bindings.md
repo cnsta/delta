@@ -98,7 +98,8 @@ word: `delctl action focus_workspace 3`.
 :   Swap the focused tile with its neighbor.
 
 `focus_next`
-:   Focus the workspace's least recently raised window. Repeat to cycle.
+:   Focus the least recently raised of the workspace's other windows. Repeat to
+    cycle.
 
 `focus_last`
 :   The most recently focused other window, switching workspace to reach it.

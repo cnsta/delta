@@ -10,16 +10,18 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
     `.border.focused` and `.drop_preview.color` override it for each.
 
 `.gaps.between` = `8`
-:   Gap between tiles. Must be even, because it is split across the two edges.
+:   Gap between tiles, up to `1000`. Must be even, because it is split across
+    the two edges.
 
 `.gaps.edge` = `8`
-:   Gap at the output edges.
+:   Gap at the output edges, up to `1000`.
 
 `.gaps.bar` = unset
-:   Gap on output edges that hold a bar (any exclusive layer-shell surface).
-    Unset means `.edge`. `0` suits a transparent bar.
+:   Gap on output edges that hold a bar (any exclusive layer-shell surface),
+    up to `1000`. Unset means `.edge`. `0` suits a transparent bar.
 
 `.border.width` = `2`
+:   At most `100`.
 
 `.border.style` = `.all`
 :   `.all` borders every edge. `.between` borders only tile edges that face
@@ -82,17 +84,17 @@ your own text.
     change, except those set by `toggle_split` or an edge drop.
 
 `.layout.resize_step` = `32`
-:   Pixels per `resize` action.
+:   Pixels per `resize` action, from `1` to `10000`.
 
 ## Animation
 
 `.animation.enabled` = `true`
 
 `.animation.duration` = `150`
-:   Window movement and workspace slides.
+:   Window movement and workspace slides. At most `60000`.
 
 `.animation.fade_duration` = `120`
-:   New windows fading in.
+:   New windows fading in. At most `60000`.
 
 `.animation.fade_color` = `0x282828`
 :   New windows fade in from this color.
@@ -119,6 +121,8 @@ Animations are paced to each monitor's refresh rate.
 `.input.focus_follows_pointer` = `true`
 
 `.input.focus_new_windows` = `true`
+:   A window that opens behind a fullscreen one doesn't take focus, unless it is
+    a dialog of that app or a [rule](rules.md) with `.focused = true` matches.
 
 `.input.follow_sent_windows` = `false`
 :   `send_to_workspace` also switches to that workspace.
@@ -129,7 +133,7 @@ Animations are paced to each monitor's refresh rate.
 
 `.input.drag_threshold` = `10`
 :   Pixels a modifier-drag must travel before it moves the window, so a plain
-    modifier-click doesn't nudge it.
+    modifier-click doesn't nudge it. At most `1000`.
 
 `.input.cursor.warp` = `.focus`
 :   When the pointer jumps to a window. `.none` never, `.focus` when keyboard
@@ -138,8 +142,9 @@ Animations are paced to each monitor's refresh rate.
     pointer, except with `focus_last`.
 
 `.input.cursor.theme` = unset, `.input.cursor.size` = `24`
-:   The cursor river draws (over borders and the desktop). Also exported as
-    `XCURSOR_THEME`/`XCURSOR_SIZE` to the programs delta spawns.
+:   The cursor river draws (over borders and the desktop), with a size from `1`
+    to `512`. Also exported as `XCURSOR_THEME`/`XCURSOR_SIZE` to the programs
+    delta spawns.
 
 ## Keyboard
 

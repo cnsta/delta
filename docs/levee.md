@@ -4,7 +4,9 @@
 alongside delta. It works on any compositor with the
 [protocols it needs](#requirements), and delta works with any other locker.
 
-++esc++, ++ctrl+u++ or ++ctrl+c++ clears the password.
+++esc++, ++ctrl+u++ or ++ctrl+c++ clears the password, and so do 30 seconds
+without a key press. Keys that type a control character, such as ++tab++, are
+ignored.
 
 ## Installation
 
@@ -51,6 +53,10 @@ With swayidle, use `-fork-on-lock` so it can carry on once the screen is locked:
 swayidle -w timeout 300 'levee -fork-on-lock' before-sleep 'levee -fork-on-lock'
 ```
 
+If levee crashes, it starts again and takes over the locked session, with
+`.background.color` instead of a picture. `levee-guard` is the process that
+waits for this.
+
 ## Configuration
 
 levee reads `$XDG_CONFIG_HOME/levee/config.zon` (default `~/.config/levee/`)
@@ -76,6 +82,10 @@ integers and times are seconds.
     256 MiB decoded shows only its first frame. The type is read from the file,
     not its extension. `~/` is your home, and a relative path starts at the
     config file's directory. Unset shows `.background.color` alone.
+:   A separate process, `levee-decoder`, decodes the file. If the first picture
+    takes longer than 100 ms, the screen locks with `.background.color` and the
+    picture follows. If it can't be decoded, or would take more than 2 GiB, the
+    color stays.
 
 `.background.mode` = `.fill`
 :   `.fill`, `.fit`, `.stretch`, `.center` or `.tile`.
