@@ -33,7 +33,6 @@ removed: bool = false,
 link: wl.list.Link,
 
 focused: ?*Window = null,
-hovered: ?*Window = null,
 interacted: ?*Window = null,
 focus_resync: bool = false,
 refocus_after_lock: bool = false,
@@ -187,7 +186,6 @@ pub fn forgetWindow(seat: *Seat, window: *Window) void {
         seat.focused = null;
         seat.obj.clearFocus();
     }
-    if (seat.hovered == window) seat.hovered = null;
     if (seat.interacted == window) seat.interacted = null;
 
     switch (seat.op) {
@@ -238,13 +236,6 @@ fn focusState(seat: *const Seat) seatpick.Focus {
 
 fn revalidateFocus(seat: *Seat) void {
     if (seat.focusState() == .stale) seat.dropFocus();
-}
-
-/// The manage that a new hover starts still has the pointer's position from
-/// before the motion (River a48f8e8), so it can be on another output by now.
-/// River has the right one for the next manage.
-fn awaitPosition() void {
-    if (wm.outputs.first() != wm.outputs.last()) wm.dirty = true;
 }
 
 fn updateOutput(seat: *Seat) void {
@@ -886,7 +877,6 @@ pub fn startPointerResize(seat: *Seat) void {
 }
 
 fn pointerWindow(seat: *Seat) ?*Window {
-    if (seat.hovered) |window| return window;
     if (!seat.pointer_known) return null;
     const output = Output.at(seat.pointer) orelse return null;
     return output.activeWorkspace().windowAt(seat.pointer);
@@ -1119,15 +1109,10 @@ fn listener(_: *river.SeatV1, event: river.SeatV1.Event, seat: *Seat) void {
     switch (event) {
         .removed => seat.removed = true,
         .pointer_enter => |args| {
-            seat.hovered = if (args.window) |w| Window.fromObj(w) else null;
-
-            if (wm.config.input.focus_follows_pointer) seat.interacted = seat.hovered;
-            awaitPosition();
+            if (!wm.config.input.focus_follows_pointer) return;
+            seat.interacted = if (args.window) |w| Window.fromObj(w) else null;
         },
-        .pointer_leave => {
-            seat.hovered = null;
-            awaitPosition();
-        },
+        .pointer_leave => {},
         .window_interaction => |args| {
             seat.markActive();
             seat.last_input = .pointer;
