@@ -38,6 +38,7 @@ const Globals = struct {
     single_pixel: ?*wp.SinglePixelBufferManagerV1 = null,
     shm: ?*wl.Shm = null,
     data_control: ?*ext.DataControlManagerV1 = null,
+    wlr_layer_shell: ?*zwlr.LayerShellV1 = null,
     output_manager: ?struct { name: u32, version: u32 } = null,
     input_manager: ?struct { name: u32, version: u32 } = null,
     libinput_config: ?struct { name: u32, version: u32 } = null,
@@ -165,9 +166,13 @@ pub fn main(init: std.process.Init) !void {
 
     Delta.instance.shm = globals.shm;
     Delta.instance.data_control = globals.data_control;
+    Delta.instance.wlr_layer_shell = globals.wlr_layer_shell;
     if (globals.shm == null) std.log.info("wl_shm unavailable; window notices are off", .{});
     if (globals.data_control == null) {
         std.log.info("ext_data_control_manager_v1 unavailable; copies are not confirmed", .{});
+    }
+    if (globals.wlr_layer_shell == null) {
+        std.log.info("zwlr_layer_shell_v1 unavailable; the scratchpad doesn't dim the wallpaper", .{});
     }
 
     if (globals.output_manager) |global| {
@@ -325,6 +330,9 @@ fn registryListener(registry: *wl.Registry, event: wl.Registry.Event, globals: *
                     fatal("Out of memory.", .{});
             } else if (std.mem.orderZ(u8, wl.Shm.interface.name, ev.interface) == .eq) {
                 globals.shm = registry.bind(ev.name, wl.Shm, 1) catch
+                    fatal("Out of memory.", .{});
+            } else if (std.mem.orderZ(u8, zwlr.LayerShellV1.interface.name, ev.interface) == .eq) {
+                globals.wlr_layer_shell = registry.bind(ev.name, zwlr.LayerShellV1, 1) catch
                     fatal("Out of memory.", .{});
             } else if (std.mem.orderZ(u8, ext.DataControlManagerV1.interface.name, ev.interface) == .eq) {
                 globals.data_control = registry.bind(ev.name, ext.DataControlManagerV1, 1) catch
