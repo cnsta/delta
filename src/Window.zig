@@ -698,6 +698,11 @@ pub fn applyFloat(window: *Window, area: geom.Rect) void {
     window.apply(p);
 }
 
+/// The slot of a float with its border.
+pub fn frame(window: *const Window) geom.Rect {
+    return if (window.bordered()) window.slot.outset(rules.borderWidth()) else window.slot;
+}
+
 fn initialFloatBox(window: *const Window, area: geom.Rect) geom.Rect {
     const middle = middle: {
         const parent = window.parent orelse break :middle area.center();
@@ -1057,6 +1062,11 @@ pub fn focused(window: *const Window) bool {
     return window.focus_count > 0;
 }
 
+/// The border color it has when focused.
+pub fn focusColor(window: *const Window) u24 {
+    return if (window.workspace == &wm.scratchpad) wm.config.scratchpadBorder() else wm.config.focusedBorder();
+}
+
 pub fn syncDecoration(window: *Window) void {
     const is_focused = window.focused();
     const target: f32 = if (is_focused) 1 else 0;
@@ -1077,7 +1087,7 @@ pub fn syncDecoration(window: *Window) void {
 
     const c = color.flash(color.lerp(
         color.hex(wm.config.border.inactive),
-        color.hex(wm.config.focusedBorder()),
+        color.hex(window.focusColor()),
         t,
     ), window.flashAmount());
 

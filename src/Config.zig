@@ -15,6 +15,7 @@ const Config = @This();
 const log = std.log.scoped(.default);
 
 accent_color: u24 = 0x4c7a5d,
+secondary_color: ?u24 = null,
 gaps: Gaps = .{},
 border: Border = .{},
 drop_preview: DropPreview = .{},
@@ -22,6 +23,7 @@ notice: Notice = .{},
 input: Input = .{},
 layout: Layout = .{},
 animation: Animation = .{},
+scratchpad: Scratchpad = .{},
 spawn: Spawn = .{},
 
 modifier: Modifier = .super,
@@ -42,6 +44,8 @@ pub const Border = struct {
     /// null = `accent_color`.
     focused: ?u24 = null,
     inactive: u24 = 0x504945,
+    /// The focused window's in the scratchpad. null = `secondary_color`.
+    scratchpad: ?u24 = null,
 
     pub const Style = enum { all, between };
 };
@@ -60,12 +64,19 @@ pub const Notice = struct {
     position: Position = .bottom_right,
     duration: i64 = 1500,
     scale: i32 = 1,
-    /// null = the focused border's color.
+    /// null = the window's border color.
     color: ?u24 = null,
     /// null = black or white, whichever contrasts more.
     text_color: ?u24 = null,
 
     pub const Position = enum { top_left, top_right, bottom_left, bottom_right };
+};
+
+pub const Scratchpad = struct {
+    /// Opacity of the color over the wallpaper while it is open.
+    dim: f32 = 0.5,
+    /// null = a very dark `secondary_color`.
+    dim_color: ?u24 = null,
 };
 
 pub const Spawn = struct {
@@ -81,12 +92,30 @@ pub fn dropPreviewColor(config: *const Config) u24 {
     return config.drop_preview.color orelse config.accent_color;
 }
 
-pub fn noticeColor(config: *const Config) u24 {
-    return config.notice.color orelse config.focusedBorder();
+pub fn secondaryColor(config: *const Config) u24 {
+    return config.secondary_color orelse color.complement(config.focusedBorder());
 }
 
-pub fn noticeTextColor(config: *const Config) u24 {
-    return config.notice.text_color orelse color.contrasting(config.noticeColor());
+pub fn scratchpadBorder(config: *const Config) u24 {
+    return config.border.scratchpad orelse config.secondaryColor();
+}
+
+pub fn scratchpadDimColor(config: *const Config) u24 {
+    return config.scratchpad.dim_color orelse color.shade(config.secondaryColor());
+}
+
+/// Computes the unset ones once, not for every window and frame.
+fn deriveColors(config: *Config) void {
+    config.secondary_color = config.secondaryColor();
+    config.scratchpad.dim_color = config.scratchpadDimColor();
+}
+
+pub fn noticeColor(config: *const Config, border: u24) u24 {
+    return config.notice.color orelse border;
+}
+
+pub fn noticeTextColor(config: *const Config, border: u24) u24 {
+    return config.notice.text_color orelse color.contrasting(config.noticeColor(border));
 }
 
 pub const Input = struct {
@@ -449,7 +478,7 @@ pub fn parse(gpa: Allocator, source: [:0]const u8, report: *?[]const u8) error{O
 
     var diag: zon.parse.Diagnostics = undefined;
 
-    const config = zon.parse.fromSlice(Config, .{
+    var config = zon.parse.fromSlice(Config, .{
         .gpa = gpa,
         .arena = arena.allocator(),
         .source = source,
@@ -468,6 +497,7 @@ pub fn parse(gpa: Allocator, source: [:0]const u8, report: *?[]const u8) error{O
         arena.deinit();
         return null;
     }
+    config.deriveColors();
 
     return .{ .arena = arena, .config = config };
 }
@@ -542,6 +572,15 @@ fn validate(gpa: Allocator, config: Config, report: *?[]const u8) error{OutOfMem
             gpa,
             "layout.split_bias must be a positive, finite number, found {d}",
             .{config.layout.split_bias},
+        );
+        return true;
+    }
+
+    if (!(config.scratchpad.dim >= 0 and config.scratchpad.dim <= 1)) {
+        report.* = try std.fmt.allocPrint(
+            gpa,
+            "scratchpad.dim must be between 0 and 1, found {d}",
+            .{config.scratchpad.dim},
         );
         return true;
     }
@@ -1292,20 +1331,75 @@ test "sameTheme compares the theme's text and size, not warp" {
     try std.testing.expect((Cursor{}).sameTheme(.{}));
 }
 
-test "notices are on by default and follow the focused border" {
+test "the scratchpad's colors follow the focused border unless set" {
+    const gpa = std.testing.allocator;
+    var report: ?[]const u8 = null;
+    defer if (report) |r| gpa.free(r);
+
+    const defaults: Config = .{};
+    const secondary = color.complement(0x4c7a5d);
+    try std.testing.expectEqual(secondary, defaults.scratchpadBorder());
+    try std.testing.expectEqual(color.shade(secondary), defaults.scratchpadDimColor());
+
+    const Case = struct { [:0]const u8, u24, u24, u24 };
+    for ([_]Case{
+        .{ ".{}", secondary, secondary, color.shade(secondary) },
+        .{
+            ".{ .border = .{ .focused = 0x458588 } }",
+            color.complement(0x458588),
+            color.complement(0x458588),
+            color.shade(color.complement(0x458588)),
+        },
+        .{ ".{ .secondary_color = 0x83a598 }", 0x83a598, 0x83a598, color.shade(0x83a598) },
+        .{
+            ".{ .border = .{ .scratchpad = 0xd79921 }, .scratchpad = .{ .dim_color = 0 } }",
+            secondary,
+            0xd79921,
+            0x000000,
+        },
+    }) |case| {
+        const source, const second, const border, const dim = case;
+        var loaded = (try parse(gpa, source, &report)).?;
+        defer loaded.deinit();
+        try std.testing.expectEqual(second, loaded.config.secondaryColor());
+        try std.testing.expectEqual(border, loaded.config.scratchpadBorder());
+        try std.testing.expectEqual(dim, loaded.config.scratchpadDimColor());
+    }
+}
+
+test "scratchpad.dim is an opacity" {
+    const gpa = std.testing.allocator;
+    for ([_][:0]const u8{
+        ".{ .scratchpad = .{ .dim = 1.1 } }",
+        ".{ .scratchpad = .{ .dim = -0.1 } }",
+        ".{ .scratchpad = .{ .dim = nan } }",
+    }) |source| {
+        var report: ?[]const u8 = null;
+        try std.testing.expect(try parse(gpa, source, &report) == null);
+        defer gpa.free(report.?);
+        try std.testing.expectStringStartsWith(report.?, "scratchpad.dim");
+    }
+    var report: ?[]const u8 = null;
+    var off = (try parse(gpa, ".{ .scratchpad = .{ .dim = 0 } }", &report)).?;
+    defer off.deinit();
+    try std.testing.expectEqual(@as(f32, 0), off.config.scratchpad.dim);
+}
+
+test "notices are on by default and follow the window's border" {
     const gpa = std.testing.allocator;
     var report: ?[]const u8 = null;
 
     var loaded = (try parse(gpa, ".{ .border = .{ .focused = 0x83a598 } }", &report)).?;
     defer loaded.deinit();
     try std.testing.expect(loaded.config.notice.enabled and loaded.config.notice.copy);
-    try std.testing.expectEqual(@as(u24, 0x83a598), loaded.config.noticeColor());
-    try std.testing.expectEqual(@as(u24, 0x000000), loaded.config.noticeTextColor());
+    const border = loaded.config.focusedBorder();
+    try std.testing.expectEqual(@as(u24, 0x83a598), loaded.config.noticeColor(border));
+    try std.testing.expectEqual(@as(u24, 0x000000), loaded.config.noticeTextColor(border));
 
     var custom = (try parse(gpa, ".{ .notice = .{ .position = .top_left, .color = 0, .text_color = 0x123456 } }", &report)).?;
     defer custom.deinit();
-    try std.testing.expectEqual(@as(u24, 0), custom.config.noticeColor());
-    try std.testing.expectEqual(@as(u24, 0x123456), custom.config.noticeTextColor());
+    try std.testing.expectEqual(@as(u24, 0), custom.config.noticeColor(border));
+    try std.testing.expectEqual(@as(u24, 0x123456), custom.config.noticeTextColor(border));
 }
 
 test "numbers that would overflow the layout are rejected" {

@@ -280,6 +280,10 @@ fn manageStart(delta: *Delta) void {
     }
     delta.settleScratchpad();
     {
+        var it = delta.outputs.iterator(.forward);
+        while (it.next()) |output| output.syncDim();
+    }
+    {
         var it = list.safeIterator(Seat, .link, &delta.seats);
         while (it.next()) |seat| seat.applyWarp();
     }
@@ -408,6 +412,9 @@ fn renderStart(delta: *Delta) void {
     const start = Stats.now(delta.io);
     delta.stats.frame(start, delta.animating_since != null);
     defer delta.stats.render.record(Stats.now(delta.io) -| start);
+
+    var outputs = delta.outputs.iterator(.forward);
+    while (outputs.next()) |output| output.drawDim();
 
     var it = delta.windows.iterator(.forward);
     while (it.next()) |window| {
@@ -591,6 +598,7 @@ const Cause = union(enum) {
     motion: *Window,
     fade: *Window,
     workspace: *Workspace,
+    dim: *Output,
     scratchpad,
 };
 
@@ -606,6 +614,10 @@ fn animationCause(delta: *Delta) Cause {
     while (ws_it.next()) |ws| {
         if (ws.animating()) return .{ .workspace = ws };
     }
+    var out_it = delta.outputs.iterator(.forward);
+    while (out_it.next()) |output| {
+        if (output.dimming()) return .{ .dim = output };
+    }
     if (!delta.scratchpad_open and delta.scratchpad.output != null) return .scratchpad;
     return .none;
 }
@@ -618,6 +630,7 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
     const newest: ?Instant = switch (cause) {
         .motion, .fade => |w| w.newestAnimationStart(),
         .workspace => |ws| ws.offset.startedAt(),
+        .dim => |output| output.dim.startedAt(),
         .none, .scratchpad => null,
     };
     if (newest) |start| {
@@ -641,6 +654,7 @@ fn reportStuckAnimation(delta: *Delta, cause: Cause, now: i64) void {
         .motion => |w| log.warn("animation active for {d}s, held by window {s} (motion/desktop_offset/border_focus/drop_alpha/notice/flash)", .{ secs, w.identifier() }),
         .fade => |w| log.warn("animation active for {d}s, held by window {s} (fade, pending_fade={})", .{ secs, w.identifier(), w.pending_fade }),
         .workspace => |ws| log.warn("animation active for {d}s, held by workspace {d} (slide offset)", .{ secs, ws.id }),
+        .dim => |output| log.warn("animation active for {d}s, held by output {s} (scratchpad dim)", .{ secs, output.name orelse "?" }),
         .scratchpad => log.warn("animation active for {d}s, held by the closing scratchpad", .{secs}),
     }
 }

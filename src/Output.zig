@@ -6,11 +6,13 @@ const wl = wayland.client.wl;
 const fatal = std.process.fatal;
 
 const wm = &@import("Delta.zig").instance;
+const animation = @import("util/animation.zig");
 const geom = @import("util/geom.zig");
 const glob = @import("util/glob.zig");
 const list = @import("util/list.zig");
 const string = @import("util/string.zig");
 
+const Overlay = @import("overlay.zig");
 const Seat = @import("Seat.zig");
 const Window = @import("Window.zig");
 const Workspace = @import("Workspace.zig");
@@ -39,6 +41,10 @@ mode: ?Mode = null,
 scale: i32 = 1,
 transform: wl.Output.Transform = .normal,
 capture_sessions: ?u32 = null,
+
+/// 0 to 1: how far the wallpaper is dimmed for the scratchpad.
+dim: animation.Fade = .{ .settled = 0 },
+backdrop: ?Overlay = null,
 
 pub const Mode = struct {
     width: i32,
@@ -75,6 +81,9 @@ pub fn fromObj(obj: *river.OutputV1) *Output {
 pub fn maybeDestroy(output: *Output) void {
     if (!output.removed) return;
     wm.ipc_dirty = true;
+
+    if (output.backdrop) |*backdrop| backdrop.destroy();
+    output.backdrop = null;
 
     output.workspace.output = null;
 
@@ -193,6 +202,42 @@ fn swapFullscreen(ws: *Workspace, from: *Output, to: *Output) void {
     while (it.next()) |window| {
         if (window.fullscreen == from) window.fullscreen = to;
     }
+}
+
+// -- scratchpad dim ------------------------------------------------------
+
+pub fn syncDim(output: *Output) void {
+    const open = wm.scratchpad_open and wm.scratchpad.output == output;
+    output.dim.retarget(if (open) 1 else 0, wm.instant(), dimDuration(), wm.config.animation.curve);
+}
+
+pub fn dimming(output: *const Output) bool {
+    return !output.dim.done(wm.instant(), dimDuration());
+}
+
+/// Per frame. Leaves out the bar, which can be on a layer below.
+pub fn drawDim(output: *Output) void {
+    const dim = output.dim.at(wm.instant(), dimDuration(), wm.config.animation.curve);
+    if (!output.dimming()) output.dim = .{ .settled = dim };
+
+    const alpha = dim * wm.config.scratchpad.dim;
+    if (alpha <= 0) {
+        if (output.backdrop) |*backdrop| backdrop.destroy();
+        output.backdrop = null;
+        return;
+    }
+
+    if (output.backdrop == null) output.backdrop = Overlay.createBackdrop() orelse return;
+    const area = output.usableArea();
+    output.backdrop.?.update(
+        area.origin(),
+        area.size(),
+        Overlay.Color.rgba(wm.config.scratchpadDimColor(), alpha),
+    );
+}
+
+fn dimDuration() i64 {
+    return if (wm.config.animation.enabled) wm.config.animation.duration else 0;
 }
 
 // -- queries -------------------------------------------------------------
