@@ -44,8 +44,8 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 
 `.scratchpad.dim` = `0.5`
 :   How strongly the wallpaper is tinted while the scratchpad is open, from `0`
-    (not at all) to `1` (hidden). It fades with `.animation` and leaves out the
-    area reserved by a bar.
+    (not at all) to `1` (hidden). It fades with `.animation`. Bars keep their
+    brightness.
 
 `.scratchpad.dim_color` = unset
 :   Unset means a very dark `.secondary_color`.
