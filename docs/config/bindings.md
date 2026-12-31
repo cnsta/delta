@@ -124,6 +124,8 @@ word: `delctl action focus_workspace 3`.
 :   The scratchpad is one global workspace drawn over the focused output. This
     slides that output's windows away and the scratchpad's in. An empty
     scratchpad shows the desktop. `show_desktop` is a deprecated alias.
+    The wallpaper is tinted while it is open
+    ([`.scratchpad.dim`](reference.md#look)).
 
 `send_to_scratchpad`
 :   Send the focused window into the scratchpad, or a scratchpad window back

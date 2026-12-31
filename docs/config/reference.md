@@ -9,6 +9,10 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 :   The shared highlight color: focused borders and the drag-to-tile preview.
     `.border.focused` and `.drop_preview.color` override it for each.
 
+`.secondary_color` = unset
+:   Used by the scratchpad. Unset means the complement of `.border.focused`:
+    the opposite hue, equally light. A gray gets a lighter or darker gray.
+
 `.gaps.between` = `8`
 :   Gap between tiles, up to `1000`. Must be even, because it is split across
     the two edges.
@@ -32,8 +36,19 @@ integers. Lengths are logical pixels and times are milliseconds unless noted.
 
 `.border.inactive` = `0x504945`
 
+`.border.scratchpad` = `.secondary_color`
+:   The focused window's border in the scratchpad.
+
 `.drop_preview.color` = `.accent_color`
 :   Where a dragged tile will land. It fades in and out with `.animation`.
+
+`.scratchpad.dim` = `0.5`
+:   How strongly the wallpaper is tinted while the scratchpad is open, from `0`
+    (not at all) to `1` (hidden). It fades with `.animation` and leaves out the
+    area reserved by a bar.
+
+`.scratchpad.dim_color` = unset
+:   Unset means a very dark `.secondary_color`.
 
 ## Notices
 
@@ -71,7 +86,8 @@ your own text.
 `.notice.scale` = `1`
 :   Text size, a whole number from 1 to 4.
 
-`.notice.color` = `.border.focused`
+`.notice.color` = unset
+:   Unset means the color of the window's focused border.
 
 `.notice.text_color` = unset
 :   Unset picks black or white, whichever reads better on `.notice.color`.
