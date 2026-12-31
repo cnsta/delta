@@ -110,6 +110,7 @@ pub fn destroy(notice: *Notice) void {
 }
 
 pub fn draw(notice: *Notice, window: *Window, content: geom.Size, output_scale: i32, alpha: f32, flash: f32) void {
+    const border = window.focusColor();
     const config = &wm.config.notice;
     const text = notice.text.fit(maxChars(content, config.scale));
     if (text.len == 0) return notice.hide();
@@ -120,8 +121,8 @@ pub fn draw(notice: *Notice, window: *Window, content: geom.Size, output_scale: 
         .font_scale = config.scale,
         .output_scale = std.math.clamp(output_scale, 1, max_output_scale),
         .alpha = @intFromFloat(@round(std.math.clamp(alpha, 0, 1) * 255)),
-        .background = color.toHex(color.flash(color.hex(wm.config.noticeColor()), flash)),
-        .foreground = wm.config.noticeTextColor(),
+        .background = color.toHex(color.flash(color.hex(wm.config.noticeColor(border)), flash)),
+        .foreground = wm.config.noticeTextColor(border),
     };
 
     if (notice.objects == null) {

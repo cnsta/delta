@@ -16,7 +16,7 @@ const log = std.log.scoped(.window);
 
 surface: *wl.Surface,
 viewport: *wp.Viewport,
-decoration: *river.DecorationV1,
+role: Role,
 
 buffer: ?*wl.Buffer = null,
 
@@ -25,6 +25,47 @@ applied: struct {
     size: geom.Size = geom.Size.zero,
     color: Color = .{},
 } = .{},
+
+const Role = union(enum) {
+    /// On top of a window, positioned relative to it.
+    decoration: *river.DecorationV1,
+    /// Below every window but above the wallpaper, in layout coordinates.
+    backdrop: struct { shell: *river.ShellSurfaceV1, node: *river.NodeV1 },
+
+    fn create(window: ?*Window, surface: *wl.Surface) !Role {
+        if (window) |w| return .{ .decoration = try w.obj.getDecorationAbove(surface) };
+
+        const shell = try wm.obj.getShellSurface(surface);
+        errdefer shell.destroy();
+        const node = try shell.getNode();
+        node.placeBottom();
+        return .{ .backdrop = .{ .shell = shell, .node = node } };
+    }
+
+    fn destroy(role: Role) void {
+        switch (role) {
+            .decoration => |decoration| decoration.destroy(),
+            .backdrop => |b| {
+                b.node.destroy();
+                b.shell.destroy();
+            },
+        }
+    }
+
+    fn setPosition(role: Role, at: geom.Point) void {
+        switch (role) {
+            .decoration => |decoration| decoration.setOffset(at.x, at.y),
+            .backdrop => |b| b.node.setPosition(at.x, at.y),
+        }
+    }
+
+    fn syncNextCommit(role: Role) void {
+        switch (role) {
+            .decoration => |decoration| decoration.syncNextCommit(),
+            .backdrop => |b| b.shell.syncNextCommit(),
+        }
+    }
+};
 
 pub const Color = struct {
     r: u32 = 0,
@@ -60,6 +101,14 @@ pub const Color = struct {
 };
 
 pub fn create(window: *Window) ?Overlay {
+    return init(window);
+}
+
+pub fn createBackdrop() ?Overlay {
+    return init(null);
+}
+
+fn init(window: ?*Window) ?Overlay {
     const compositor = wm.compositor orelse return null;
     const viewporter = wm.viewporter orelse return null;
 
@@ -74,8 +123,8 @@ pub fn create(window: *Window) ?Overlay {
         return null;
     };
 
-    const decoration = window.obj.getDecorationAbove(surface) catch {
-        log.err("cannot create a decoration", .{});
+    const role = Role.create(window, surface) catch {
+        log.err("cannot give an overlay its role", .{});
         viewport.destroy();
         surface.destroy();
         return null;
@@ -83,7 +132,7 @@ pub fn create(window: *Window) ?Overlay {
 
     const empty = compositor.createRegion() catch {
         log.err("cannot create an empty region", .{});
-        decoration.destroy();
+        role.destroy();
         viewport.destroy();
         surface.destroy();
         return null;
@@ -101,14 +150,14 @@ pub fn create(window: *Window) ?Overlay {
     return .{
         .surface = surface,
         .viewport = viewport,
-        .decoration = decoration,
+        .role = role,
     };
 }
 
 pub fn destroy(overlay: *Overlay) void {
     if (overlay.buffer) |buffer| buffer.destroy();
 
-    overlay.decoration.destroy();
+    overlay.role.destroy();
     overlay.viewport.destroy();
     overlay.surface.destroy();
 
@@ -118,7 +167,7 @@ pub fn destroy(overlay: *Overlay) void {
 pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Color) void {
     const offset_changed = overlay.applied.offset == null or !offset.eql(overlay.applied.offset.?);
     if (offset_changed) {
-        overlay.decoration.setOffset(offset.x, offset.y);
+        overlay.role.setPosition(offset);
         overlay.applied.offset = offset;
     }
 
@@ -128,7 +177,7 @@ pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Col
 
     if (size.width <= 0 or size.height <= 0) {
         overlay.surface.attach(null, 0, 0);
-        overlay.decoration.syncNextCommit();
+        overlay.role.syncNextCommit();
         overlay.surface.commit();
 
         if (overlay.buffer) |old| old.destroy();
@@ -148,7 +197,7 @@ pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Col
 
     overlay.surface.attach(buffer, 0, 0);
     overlay.surface.damageBuffer(0, 0, std.math.maxInt(i32), std.math.maxInt(i32));
-    overlay.decoration.syncNextCommit();
+    overlay.role.syncNextCommit();
     overlay.surface.commit();
 
     if (overlay.buffer) |old| old.destroy();

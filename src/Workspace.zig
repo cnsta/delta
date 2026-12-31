@@ -206,11 +206,12 @@ pub fn windowAt(ws: *Workspace, point: geom.Point) ?*Window {
     const o = ws.origin() orelse return null;
     const local: geom.Point = .{ .x = point.x - o.x, .y = point.y - o.y };
 
+    if (ws.fullscreenWindow()) |window| return window;
+
     var it = ws.windows.iterator(.reverse);
     while (it.next()) |window| {
-        if (!window.visible() or window.unfocusable()) continue;
-        if (window.fullscreen != null) return window;
-        if (window.float and window.slot.contains(local)) return window;
+        if (!window.float or !window.visible() or window.unfocusable()) continue;
+        if (window.frame().contains(local)) return window;
     }
 
     if (!ws.layout.area().contains(local)) return null;

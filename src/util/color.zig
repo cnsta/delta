@@ -78,6 +78,101 @@ fn linear(channel: u8) f32 {
     return if (c <= 0.04045) c / 12.92 else std.math.pow(f32, (c + 0.055) / 1.055, 2.4);
 }
 
+fn encode(value: f32) u8 {
+    const v = std.math.clamp(value, 0, 1);
+    const c = if (v <= 0.0031308) v * 12.92 else 1.055 * std.math.pow(f32, v, 1.0 / 2.4) - 0.055;
+    return @intFromFloat(@round(c * 255));
+}
+
+/// The opposite hue at the same perceived lightness, kept away from near-black
+/// and near-white, where no hue shows. A gray has no hue, so it gets a gray of
+/// another lightness.
+pub fn complement(value: u24) u24 {
+    const c: Lab = .fromHex(value);
+    if (c.chroma() < gray_chroma) {
+        return (Lab{ .l = if (c.l > 0.6) c.l - 0.25 else c.l + 0.25, .a = 0, .b = 0 }).toHex();
+    }
+    return (Lab{ .l = std.math.clamp(c.l, 0.45, 0.8), .a = -c.a, .b = -c.b }).toHex();
+}
+
+/// A very dark color of the same hue.
+pub fn shade(value: u24) u24 {
+    const c: Lab = .fromHex(value);
+    return c.scaled(@min(1, 0.05 / @max(c.chroma(), 0.05)), 0.2).toHex();
+}
+
+const gray_chroma = 0.02;
+
+/// OKLab: unlike in HSL, equal `l` looks equally light in every hue.
+/// https://bottosson.github.io/posts/oklab/
+const Lab = struct {
+    l: f32,
+    a: f32,
+    b: f32,
+
+    fn fromHex(value: u24) Lab {
+        const r = linear(@truncate(value >> 16));
+        const g = linear(@truncate(value >> 8));
+        const b = linear(@truncate(value));
+
+        const l = std.math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+        const m = std.math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+        const s = std.math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+        return .{
+            .l = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            .a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            .b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+        };
+    }
+
+    /// Loses as much chroma as it takes to fit in sRGB.
+    fn toHex(c: Lab) u24 {
+        var fits: f32 = 0;
+        var step: f32 = 1;
+        for (0..12) |_| {
+            if (fits + step <= 1 and inGamut(c.scaled(fits + step, c.l).toLinear())) fits += step;
+            step /= 2;
+        }
+
+        const rgb_linear = c.scaled(fits, c.l).toLinear();
+        return @as(u24, encode(rgb_linear[0])) << 16 |
+            @as(u24, encode(rgb_linear[1])) << 8 |
+            encode(rgb_linear[2]);
+    }
+
+    fn toLinear(c: Lab) [3]f32 {
+        const l = cube(c.l + 0.3963377774 * c.a + 0.2158037573 * c.b);
+        const m = cube(c.l - 0.1055613458 * c.a - 0.0638541728 * c.b);
+        const s = cube(c.l - 0.0894841775 * c.a - 1.2914855480 * c.b);
+
+        return .{
+            4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s,
+        };
+    }
+
+    fn scaled(c: Lab, by: f32, l: f32) Lab {
+        return .{ .l = l, .a = c.a * by, .b = c.b * by };
+    }
+
+    fn chroma(c: Lab) f32 {
+        return std.math.hypot(c.a, c.b);
+    }
+
+    fn inGamut(channels: [3]f32) bool {
+        for (channels) |v| {
+            if (v < -0.001 or v > 1.001) return false;
+        }
+        return true;
+    }
+
+    fn cube(v: f32) f32 {
+        return v * v * v;
+    }
+};
+
 pub fn eql(a: Color, b: Color) bool {
     return a.r == b.r and a.g == b.g and a.b == b.b and a.a == b.a;
 }
@@ -179,4 +274,54 @@ test "a flash lightens, darkens light colors, and ends on the exact color" {
         const lit = luminance(toHex(flash(base, 1)));
         if (value >= 0xf0f0f0) try std.testing.expect(lit < luminance(value)) else try std.testing.expect(lit > luminance(value));
     }
+}
+
+fn expectClose(expected: u24, actual: u24) !void {
+    for ([_]u5{ 16, 8, 0 }) |shift| {
+        const a: i32 = @as(u8, @truncate(expected >> shift));
+        const b: i32 = @as(u8, @truncate(actual >> shift));
+        if (@abs(a - b) > 1) {
+            std.debug.print("expected 0x{x:0>6}, found 0x{x:0>6}\n", .{ expected, actual });
+            return error.TestExpectedClose;
+        }
+    }
+}
+
+test "the complement has the opposite hue and the same lightness" {
+    try expectClose(0x875f7d, complement(0x4c7a5d));
+    try expectClose(0x9c6969, complement(0x458588));
+    // Twice gives the first one back, unless it had to lose chroma.
+    try expectClose(0x4c7a5d, complement(complement(0x4c7a5d)));
+}
+
+test "grays and extreme colors still get a different, visible complement" {
+    for ([_]u24{ 0x000000, 0x504945, 0x808080, 0xffffff }) |gray| {
+        const c: Lab = .fromHex(complement(gray));
+        try std.testing.expect(c.chroma() < gray_chroma);
+        try std.testing.expect(@abs(c.l - Lab.fromHex(gray).l) > 0.2);
+    }
+    for ([_]u24{ 0xffff00, 0x0000ff, 0x00ff00, 0x200000, 0xfff0f0 }) |value| {
+        const c: Lab = .fromHex(complement(value));
+        try std.testing.expect(c.l > 0.44 and c.l < 0.81);
+    }
+}
+
+test "every color survives the round trip and has a dark shade" {
+    var r: u32 = 0;
+    while (r <= 0xff) : (r += 0x11) {
+        var g: u32 = 0;
+        while (g <= 0xff) : (g += 0x11) {
+            var b: u32 = 0;
+            while (b <= 0xff) : (b += 0x11) {
+                const value: u24 = @intCast(r << 16 | g << 8 | b);
+                try expectClose(value, Lab.fromHex(value).toHex());
+                _ = complement(value);
+
+                const dark: Lab = .fromHex(shade(value));
+                try std.testing.expect(dark.l > 0.17 and dark.l < 0.23);
+                try std.testing.expect(dark.chroma() < 0.06);
+            }
+        }
+    }
+    try expectClose(0x230c1f, shade(0x875f7d));
 }
