@@ -4,10 +4,12 @@ const wayland = @import("wayland");
 const river = wayland.client.river;
 const wl = wayland.client.wl;
 const wp = wayland.client.wp;
+const zwlr = wayland.client.zwlr;
 
 const wm = &@import("Delta.zig").instance;
 const geom = @import("util/geom.zig");
 
+const Output = @import("Output.zig");
 const Window = @import("Window.zig");
 
 const Overlay = @This();
@@ -29,40 +31,12 @@ applied: struct {
 const Role = union(enum) {
     /// On top of a window, positioned relative to it.
     decoration: *river.DecorationV1,
-    /// Below every window but above the wallpaper, in layout coordinates.
-    backdrop: struct { shell: *river.ShellSurfaceV1, node: *river.NodeV1 },
-
-    fn create(window: ?*Window, surface: *wl.Surface) !Role {
-        if (window) |w| return .{ .decoration = try w.obj.getDecorationAbove(surface) };
-
-        const shell = try wm.obj.getShellSurface(surface);
-        errdefer shell.destroy();
-        const node = try shell.getNode();
-        node.placeBottom();
-        return .{ .backdrop = .{ .shell = shell, .node = node } };
-    }
+    /// Over all of an output's wallpaper, below any bar and every window.
+    backdrop: *zwlr.LayerSurfaceV1,
 
     fn destroy(role: Role) void {
         switch (role) {
-            .decoration => |decoration| decoration.destroy(),
-            .backdrop => |b| {
-                b.node.destroy();
-                b.shell.destroy();
-            },
-        }
-    }
-
-    fn setPosition(role: Role, at: geom.Point) void {
-        switch (role) {
-            .decoration => |decoration| decoration.setOffset(at.x, at.y),
-            .backdrop => |b| b.node.setPosition(at.x, at.y),
-        }
-    }
-
-    fn syncNextCommit(role: Role) void {
-        switch (role) {
-            .decoration => |decoration| decoration.syncNextCommit(),
-            .backdrop => |b| b.shell.syncNextCommit(),
+            inline else => |object| object.destroy(),
         }
     }
 };
@@ -101,14 +75,39 @@ pub const Color = struct {
 };
 
 pub fn create(window: *Window) ?Overlay {
-    return init(window);
+    return init(.{ .window = window });
 }
 
-pub fn createBackdrop() ?Overlay {
-    return init(null);
+/// Can't be drawn before the output's `backdropListener` has its size.
+/// Within the layer the newest surface is on top, so above the wallpaper.
+pub fn createBackdrop(output: *Output) ?Overlay {
+    const overlay = init(.{ .output = output }) orelse return null;
+
+    const layer_surface = overlay.role.backdrop;
+    layer_surface.setListener(*Output, Output.backdropListener, output);
+    layer_surface.setAnchor(.{ .top = true, .bottom = true, .left = true, .right = true });
+    // Ignore the space that bars reserve.
+    layer_surface.setExclusiveZone(-1);
+    overlay.surface.commit();
+    return overlay;
 }
 
-fn init(window: ?*Window) ?Overlay {
+const Owner = union(enum) {
+    window: *Window,
+    output: *Output,
+
+    fn assign(owner: Owner, surface: *wl.Surface) !Role {
+        switch (owner) {
+            .window => |window| return .{ .decoration = try window.obj.getDecorationAbove(surface) },
+            .output => |output| {
+                const shell = wm.wlr_layer_shell orelse return error.NoLayerShell;
+                return .{ .backdrop = try shell.getLayerSurface(surface, output.wl_output, .background, "delta-dim") };
+            },
+        }
+    }
+};
+
+fn init(owner: Owner) ?Overlay {
     const compositor = wm.compositor orelse return null;
     const viewporter = wm.viewporter orelse return null;
 
@@ -123,7 +122,7 @@ fn init(window: ?*Window) ?Overlay {
         return null;
     };
 
-    const role = Role.create(window, surface) catch {
+    const role = owner.assign(surface) catch {
         log.err("cannot give an overlay its role", .{});
         viewport.destroy();
         surface.destroy();
@@ -164,10 +163,20 @@ pub fn destroy(overlay: *Overlay) void {
     overlay.* = undefined;
 }
 
+fn syncNextCommit(overlay: *Overlay) void {
+    switch (overlay.role) {
+        .decoration => |decoration| decoration.syncNextCommit(),
+        .backdrop => {},
+    }
+}
+
 pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Color) void {
     const offset_changed = overlay.applied.offset == null or !offset.eql(overlay.applied.offset.?);
     if (offset_changed) {
-        overlay.role.setPosition(offset);
+        switch (overlay.role) {
+            .decoration => |decoration| decoration.setOffset(offset.x, offset.y),
+            .backdrop => {},
+        }
         overlay.applied.offset = offset;
     }
 
@@ -177,7 +186,7 @@ pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Col
 
     if (size.width <= 0 or size.height <= 0) {
         overlay.surface.attach(null, 0, 0);
-        overlay.role.syncNextCommit();
+        overlay.syncNextCommit();
         overlay.surface.commit();
 
         if (overlay.buffer) |old| old.destroy();
@@ -197,7 +206,7 @@ pub fn update(overlay: *Overlay, offset: geom.Point, size: geom.Size, color: Col
 
     overlay.surface.attach(buffer, 0, 0);
     overlay.surface.damageBuffer(0, 0, std.math.maxInt(i32), std.math.maxInt(i32));
-    overlay.role.syncNextCommit();
+    overlay.syncNextCommit();
     overlay.surface.commit();
 
     if (overlay.buffer) |old| old.destroy();
