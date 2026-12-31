@@ -3,6 +3,7 @@ const wayland = @import("wayland");
 
 const river = wayland.client.river;
 const wl = wayland.client.wl;
+const zwlr = wayland.client.zwlr;
 const fatal = std.process.fatal;
 
 const wm = &@import("Delta.zig").instance;
@@ -45,6 +46,7 @@ capture_sessions: ?u32 = null,
 /// 0 to 1: how far the wallpaper is dimmed for the scratchpad.
 dim: animation.Fade = .{ .settled = 0 },
 backdrop: ?Overlay = null,
+backdrop_size: geom.Size = .zero,
 
 pub const Mode = struct {
     width: i32,
@@ -82,8 +84,7 @@ pub fn maybeDestroy(output: *Output) void {
     if (!output.removed) return;
     wm.ipc_dirty = true;
 
-    if (output.backdrop) |*backdrop| backdrop.destroy();
-    output.backdrop = null;
+    output.destroyBackdrop();
 
     output.workspace.output = null;
 
@@ -215,25 +216,40 @@ pub fn dimming(output: *const Output) bool {
     return !output.dim.done(wm.instant(), dimDuration());
 }
 
-/// Per frame. Leaves out the bar, which can be on a layer below.
 pub fn drawDim(output: *Output) void {
     const dim = output.dim.at(wm.instant(), dimDuration(), wm.config.animation.curve);
     if (!output.dimming()) output.dim = .{ .settled = dim };
 
     const alpha = dim * wm.config.scratchpad.dim;
-    if (alpha <= 0) {
-        if (output.backdrop) |*backdrop| backdrop.destroy();
-        output.backdrop = null;
-        return;
-    }
+    if (alpha <= 0) return output.destroyBackdrop();
 
-    if (output.backdrop == null) output.backdrop = Overlay.createBackdrop() orelse return;
-    const area = output.usableArea();
-    output.backdrop.?.update(
-        area.origin(),
-        area.size(),
-        Overlay.Color.rgba(wm.config.scratchpadDimColor(), alpha),
-    );
+    if (output.backdrop == null) {
+        if (wm.wlr_layer_shell == null or output.wl_output == null) return;
+        output.backdrop = Overlay.createBackdrop(output) orelse return;
+    }
+    if (output.backdrop_size.eql(.zero)) return;
+    output.backdrop.?.update(.zero, output.backdrop_size, Overlay.Color.rgba(wm.config.scratchpadDimColor(), alpha));
+}
+
+fn destroyBackdrop(output: *Output) void {
+    if (output.backdrop) |*backdrop| backdrop.destroy();
+    output.backdrop = null;
+    output.backdrop_size = .zero;
+}
+
+pub fn backdropListener(layer_surface: *zwlr.LayerSurfaceV1, event: zwlr.LayerSurfaceV1.Event, output: *Output) void {
+    switch (event) {
+        .configure => |args| {
+            layer_surface.ackConfigure(args.serial);
+            output.backdrop_size = .{
+                .width = geom.clampExtent(std.math.lossyCast(i32, args.width)),
+                .height = geom.clampExtent(std.math.lossyCast(i32, args.height)),
+            };
+            wm.dirty = true;
+        },
+        // The output is going away.
+        .closed => output.backdrop_size = .zero,
+    }
 }
 
 fn dimDuration() i64 {
