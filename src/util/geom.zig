@@ -71,6 +71,10 @@ pub const Rect = struct {
         return .{ .x = r.x + dx, .y = r.y + dy, .width = r.width, .height = r.height };
     }
 
+    pub fn outset(r: Rect, by: i32) Rect {
+        return .{ .x = r.x - by, .y = r.y - by, .width = r.width + 2 * by, .height = r.height + 2 * by };
+    }
+
     pub fn intersects(a: Rect, b: Rect) bool {
         if (a.width <= 0 or a.height <= 0 or b.width <= 0 or b.height <= 0) return false;
         return a.x < b.x + b.width and b.x < a.x + a.width and
@@ -137,4 +141,10 @@ test "Rect.center rounds toward the origin" {
 
     const negative: Rect = .{ .x = -10, .y = -10, .width = 5, .height = 5 };
     try std.testing.expect(negative.center().eql(.{ .x = -8, .y = -8 }));
+}
+
+test "Rect.outset grows every side" {
+    const r: Rect = .{ .x = 10, .y = 20, .width = 30, .height = 40 };
+    try std.testing.expect(r.outset(3).eql(.{ .x = 7, .y = 17, .width = 36, .height = 46 }));
+    try std.testing.expect(r.outset(0).eql(r));
 }
